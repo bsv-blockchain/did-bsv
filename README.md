@@ -14,6 +14,7 @@ The method was first deployed on BSV mainnet in October 2024. This specification
 |---|---|
 | [`spec/did-bsv.md`](spec/did-bsv.md) | The normative specification: syntax, transactions, signing, operations, resolution, the HTTP interface. |
 | [`vectors/`](vectors/README.md) | Three real mainnet chains, the Association's reference identifiers, with raw transactions, merkle paths and expected resolution results. The conformance tests check the spec's scripts, signing rules and resolution algorithm against them. |
+| [`docs/producing.md`](docs/producing.md) | Issue, update and deactivate a `did:bsv` with the producer library: the transactions, the signing, and the mistakes to avoid. |
 | [`docs/verify-by-hand.md`](docs/verify-by-hand.md) | Walk a DID through a block explorer and see where every field of a resolution comes from. |
 | [`docs/self-hosting.md`](docs/self-hosting.md) | Run your own resolver: Docker, environment, what it depends on, universal-resolver routing. |
 | [`docs/hosted-resolver.md`](docs/hosted-resolver.md) | The public BSVA instance, how to point a consumer at any resolver, and how to host your own anywhere. |

@@ -16,6 +16,7 @@ nav:
   - Specification: spec/did-bsv.md
   - Mainnet vectors: vectors/README.md
   - Guides:
+      - Issue and manage a DID: docs/producing.md
       - Verify a DID by hand: docs/verify-by-hand.md
       - Run your own resolver: docs/self-hosting.md
       - The hosted resolver and hosting your own: docs/hosted-resolver.md

@@ -50,7 +50,7 @@ Example: `did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782ae
 
 ## 2. Verifiable data registry
 
-The registry is the BSV blockchain. A DID is recorded as a chain of transactions. Every transaction in the chain MUST carry its DID payload in output 0, and every transaction after the first MUST spend output 0 of its predecessor. The chain therefore has exactly one valid successor at each step, decided by the network's double-spend rule, and a single unspent tip. Four kinds of transaction exist: issuance, document, funding and revocation.
+The registry is the BSV blockchain, that is, BSV mainnet. The identifier carries no network marker: a resolver serves exactly one network and MUST say which, and a deployment on a test network is for development only, since it resolves nothing issued on mainnet and nothing it issues is a `did:bsv` in the sense of this document. A DID is recorded as a chain of transactions. Every transaction in the chain MUST carry its DID payload in output 0, and every transaction after the first MUST spend output 0 of its predecessor. The chain therefore has exactly one valid successor at each step, decided by the network's double-spend rule, and a single unspent tip. Four kinds of transaction exist: issuance, document, funding and revocation.
 
 Every DID output carries an `OP_RETURN` payload whose first push is the six-byte marker `BSVDID` and whose second push is the identity code, a string the producer chooses to identify the controller that created the DID. The identity code MUST be present in every transaction of a chain. It SHOULD be the same throughout a chain and SHOULD be unique to a controller deployment. No registry of identity codes exists; uniqueness is by convention.
 
@@ -82,7 +82,7 @@ OP_1 <subjectKey> <controllerKey> OP_2 OP_CHECKMULTISIG
 OP_RETURN <"BSVDID"> <identityCode> <document>
 ```
 
-The threshold is one of two. The third push is the DID document as UTF-8 JSON text, pushed with `OP_PUSHDATA2` when longer than 255 bytes, which it always is. The keys MUST equal the keys of the transaction being spent, except where section 5.3 rotates them.
+The threshold is one of two. The third push is the DID document as UTF-8 JSON text, pushed with the minimal encoding for its length: `OP_PUSHDATA2` at the sizes documents have in practice, `OP_PUSHDATA4` above 65,535 bytes. The keys MUST equal the keys of the transaction being spent, except where section 5.3 rotates them.
 
 Worked example: `ed3f3e7f2593aa1e809441138ccad66fff6020afcb3b15e906c4dfb80cab5019` spends the issuance above with two signatures and a second input for the fee, and carries 300 satoshis under a one-of-two lock followed by the 692-byte document.
 
@@ -126,7 +126,7 @@ The conformance test `spendDigest` in the companion repository recomputes this d
 
 The document is JSON in the DID Core data model. A producer MUST include `@context` with `https://www.w3.org/ns/did/v1`, `id` equal to the DID, and at least one `verificationMethod`. Every verification method MUST be a secp256k1 key of type `JsonWebKey2020` whose `publicKeyJwk` has `kty` `EC`, `crv` `secp256k1`, and unpadded base64url `x` and `y`. The subject key of the output scripts MUST appear among the verification methods. `authentication` MUST be present and name at least one verification method.
 
-Where the DID is controlled by another party, `controller` MUST name that party's `did:bsv`. Where the subject is its own controller, `controller` SHOULD be omitted. Other DID Core properties MAY be present. A producer SHOULD NOT place personal data in a document; it is permanent and public.
+Where the DID is controlled by another party, `controller` MUST name that party's `did:bsv`, and the subject key of that party's own document MUST equal the controller key in this DID's output scripts. A relying party that acts on `controller` SHOULD resolve it and check that equality: until then the property is a claim written by the producer, not a fact bound to the chain. The reference resolver returns the property as written and does not perform the check. Where the subject is its own controller, `controller` SHOULD be omitted. Other DID Core properties MAY be present. A producer SHOULD NOT place personal data in a document; it is permanent and public.
 
 The current document of the reference identifier above, as the second document transaction carries it:
 
@@ -195,7 +195,7 @@ A resolver MUST verify every DID transaction under SPV, and SHOULD obtain the bl
 
 ## 7. Resolver HTTP interface
 
-A resolver exposes `GET /1.0/identifiers/{did}`, where `{did}` MAY be percent-encoded, and `versionId` MAY be supplied as a query parameter on the request. The response body is a DID resolution result and the `Content-Type` is `application/did+ld+json`.
+A resolver exposes `GET /1.0/identifiers/{did}`, where `{did}` MAY be percent-encoded, and `versionId` MAY be supplied as a query parameter on the request. It is the only query parameter this method defines; `versionTime` is not supported, and a resolver SHOULD ignore parameters it does not define. The response body is a DID resolution result and the `Content-Type` is `application/did+ld+json`.
 
 | Outcome | HTTP status | `didResolutionMetadata.error` |
 |---|---|---|
@@ -273,7 +273,7 @@ The BSV unified identity proposal adopts `did:bsv` as its root identifier and ad
 
 The DID is bound to its keys by the network's script evaluation. After the Genesis upgrade, `OP_RETURN` terminates script execution and validity is decided by the top stack item, which `OP_CHECKMULTISIG` has just set, so the multisig in front of the payload is enforced and the payload rides in the same output. A resolver MUST NOT accept a document from an output that lacks the multisig prefix.
 
-A document output is one of two. Either keyholder alone can revoke, or begin an update by publishing a funding transaction, but cannot complete one: the new document needs both signatures. A single keyholder can also spend the tip into a transaction this method does not define, such as a direct document, which freezes the DID. That is no more than revocation already allows, and a resolver MUST report it as `invalidDidData` rather than guess at intent. A controller that holds the subject's key, as a custodial producer does, controls the DID entirely; the document's `controller` field is the only disclosure of that, and producers MUST set it truthfully. A subject whose controller is uncooperative cannot be prevented from revoking, but cannot force a co-signed update either; its remedy is to revoke and issue a successor.
+A document output is one of two. Either keyholder alone can revoke, or begin an update by publishing a funding transaction, but cannot complete one: the new document needs both signatures. A single keyholder can also spend the tip into a transaction this method does not define, such as a direct document, which freezes the DID. That is no more than revocation already allows, and a resolver MUST report it as `invalidDidData` rather than guess at intent. A controller that holds the subject's key, as a custodial producer does, controls the DID entirely; the document's `controller` field is the only disclosure of that, and producers MUST set it truthfully. The field is bound to the chain only by the check in section 4: a producer that names one controller while its scripts carry another party's key is detectable by that check, and a relying party that skips it has trusted the producer rather than the chain. A subject whose controller is uncooperative cannot be prevented from revoking, but cannot force a co-signed update either; its remedy is to revoke and issue a successor.
 
 SPV proves that a transaction is in a block. It does not prove that the block is on the heaviest chain unless the header source is trustworthy, and it does not prove the absence of a later spend. A resolver's statement of what it relies on for spend lookups (section 6) is a security statement, and a relying party SHOULD read it.
 

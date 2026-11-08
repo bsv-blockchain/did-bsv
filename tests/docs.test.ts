@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { loadVectors } from './helpers/vectors.js'
 
 const ROOT = join(import.meta.dirname, '..')
-const REQUIRED_DOCS = ['docs/self-hosting.md', 'docs/hosted-resolver.md', 'docs/verify-by-hand.md']
+const REQUIRED_DOCS = ['docs/producing.md', 'docs/self-hosting.md', 'docs/hosted-resolver.md', 'docs/verify-by-hand.md']
 
 async function markdownFiles(): Promise<string[]> {
   const docs = (await readdir(join(ROOT, 'docs'))).filter((f) => f.endsWith('.md')).map((f) => join('docs', f))

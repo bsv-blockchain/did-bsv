@@ -6,7 +6,7 @@ Specification versions are declared in the header of `spec/did-bsv.md`. Resolver
 
 ### Specification 1.0, release candidate (2026-11-08)
 
-- First complete text of the method as it exists on BSV mainnet: syntax, the four transaction kinds and their scripts, signing rules, document profile, operations, resolution algorithm, resolver HTTP interface, interoperability, security and privacy considerations.
+- First complete text of the method: syntax, the four transaction kinds and their scripts, signing rules, document profile, operations, resolution algorithm, resolver HTTP interface, interoperability, security and privacy considerations.
 - Every update is a funding transaction followed by a document transaction, so both keys sign every version. A document that spends a document output directly is not an update; a resolver reports the chain as `invalidDidData` with reason `directUpdate`.
 - A deactivated DID resolves with status 410 and carries its last document together with `deactivated: true`.
 - Terminology section, a complete example resolution response, and a licence statement.

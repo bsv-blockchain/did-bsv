@@ -4,7 +4,7 @@ Version 1.0, release candidate. Maintained by the BSV Association.
 
 ## Abstract
 
-This document specifies `did:bsv`, a Decentralized Identifier method whose verifiable data registry is the BSV blockchain. A `did:bsv` identifier is the transaction id of an issuance transaction. The DID document is carried in a chain of transactions that follow it, each spending output 0 of the one before, so that creation, every update, and deactivation form a single ordered, double-spend-protected, block-timestamped history. A resolver reconstructs the current document by walking that chain and verifies each transaction under simplified payment verification. The method is described here exactly as it exists on BSV mainnet, so that every identifier issued before this document keeps resolving under it.
+This document specifies `did:bsv`, a Decentralized Identifier method whose verifiable data registry is the BSV blockchain. A `did:bsv` identifier is the transaction id of an issuance transaction. The DID document is carried in a chain of transactions that follow it, each spending output 0 of the one before, so that creation, every update, and deactivation form a single ordered, double-spend-protected, block-timestamped history. A resolver reconstructs the current document by walking that chain and verifies each transaction under simplified payment verification. The method is described from the transactions that carry it on BSV mainnet, so that producers and resolvers agree on it without reference to any one implementation.
 
 ## Status
 
@@ -58,7 +58,7 @@ The two public keys that control a DID are the subject key and the controller ke
 
 ## 3. Transactions
 
-Scripts are written as opcodes and pushes. Angle brackets denote a data push; the writer MUST use the minimal push encoding for the length. Satoshi values quoted from mainnet are observations of what producers have paid, not requirements: an output need only carry enough to fund the fee of the transactions that will spend it.
+Scripts are written as opcodes and pushes. Angle brackets denote a data push; the writer MUST use the minimal push encoding for the length. Satoshi values quoted in the worked examples are the values the Association's producer chose, not requirements: an output need only carry enough to fund the fee of the transactions that will spend it.
 
 ### 3.1 Issuance
 
@@ -75,7 +75,7 @@ Worked example: `665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec
 
 ### 3.2 Document
 
-A document transaction publishes a version of the DID document. Its input 0 MUST spend output 0 of an issuance or funding transaction. Both of those outputs are two of two, so every document carries the signatures of both keys. A document transaction that spends a document output directly is not valid under this method; section 5.3 explains why and section 6 says how a resolver treats one. It MAY have further inputs to pay the fee; on mainnet some document transactions carry one and some pay the fee from the output they spend. Its output 0 MUST have this locking script:
+A document transaction publishes a version of the DID document. Its input 0 MUST spend output 0 of an issuance or funding transaction. Both of those outputs are two of two, so every document carries the signatures of both keys. A document transaction that spends a document output directly is not valid under this method; section 5.3 explains why and section 6 says how a resolver treats one. It MAY have further inputs to pay the fee, as the reference transactions do. Its output 0 MUST have this locking script:
 
 ```
 OP_1 <subjectKey> <controllerKey> OP_2 OP_CHECKMULTISIG
@@ -259,7 +259,7 @@ A deactivated DID answers 410 with the last document in `didDocument`, `didResol
 
 ### 8.1 Other resolvers
 
-Any service that exposes the interface of section 7 can be substituted for another by changing a base URL. Where a resolver's metadata departs from section 7, for example by placing a transaction id in `method.block.hash` or an indexing time in `created`, it does not conform to this document, and a consumer SHOULD treat those two fields as the only ones that differ between conforming and non-conforming implementations observed to date.
+Any service that exposes the interface of section 7 can be substituted for another by changing a base URL. A resolver whose metadata departs from section 7 does not conform to this document, and a consumer SHOULD treat section 7, not any one implementation's output, as the contract. The companion vectors let a consumer check a resolver before relying on it.
 
 ### 8.2 BRC-202 did:key identifiers
 

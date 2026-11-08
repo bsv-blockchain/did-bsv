@@ -6,7 +6,7 @@ A `did:bsv` identifier is the transaction id of an on-chain issuance transaction
 
 ## About this specification
 
-The method was first deployed on BSV mainnet in October 2024. This specification was written by the BSV Association from those transactions, so that every identifier issued under the method keeps resolving, and is the document the `bsv` entry in the W3C DID extensions registry points to. The specification is normative; the vectors pin every script, signing rule and resolution result it states, with the exceptions its Status section lists; the resolver is one conforming implementation, and anyone can run another. Issues and pull requests are welcome in this repository; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+The `did:bsv` method records an identifier as a chain of transactions on BSV mainnet. This specification was written by the BSV Association, which maintains the method and holds its entry in the W3C DID extensions registry, and every rule it states is pinned by the reference identifiers the Association issued for that purpose, so that an identifier created under the method resolves the same way wherever it is read. The specification is normative; the vectors pin every script, signing rule and resolution result it states, with the exceptions its Status section lists; the resolver is one conforming implementation, and anyone can run another. Issues and pull requests are welcome in this repository; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Documents
 

@@ -1,12 +1,9 @@
 /**
  * Reading did:bsv outputs, and the signing digest their spends are made over.
  *
- * Every byte here was established by decoding mainnet transactions, which are
- * held in `vectors/` and pinned in `tests/script.test.ts`. The functions are
- * pure: bytes in, facts out. Nothing here touches a network or a key.
- *
- * Extracted from the BSV Association's Digital Product Passport service, which
- * paid for the signing rules below with a mainnet broadcast that was refused.
+ * Every byte here is pinned by the reference transactions in `vectors/` and
+ * checked in `tests/script.test.ts`. The functions are pure: bytes in, facts
+ * out. Nothing here touches a network or a key.
  */
 
 import { Hash, LockingScript, OP, PublicKey, Transaction, TransactionSignature, Utils } from '@bsv/sdk'

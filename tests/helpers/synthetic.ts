@@ -4,7 +4,7 @@ import { LockingScript, OP, P2PKH, PrivateKey, Transaction, UnlockingScript, Uti
 /**
  * Builders for synthetic did:bsv transactions. Test-only: they write the
  * shapes the reader in src/script.ts reads, so the resolver can be exercised
- * on chains mainnet does not yet have. Signatures are not checked by the
+ * on chains the vectors do not contain. Signatures are not checked by the
  * resolver, so unlocking scripts are placeholders.
  */
 

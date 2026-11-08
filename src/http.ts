@@ -18,9 +18,9 @@ const failure = (status: ResolutionStatus, error: DidResolutionResult['didResolu
 /**
  * The resolver as an HTTP service, on node:http alone.
  *
- * Routes follow the DIF universal-resolver driver contract that existing
- * did:bsv consumers already call: `GET /1.0/identifiers/{did}`, plus
- * `/1.0/methods` and `/1.0/properties`. `/health` is for the host.
+ * Routes follow the DIF universal-resolver driver contract, so the service
+ * can stand behind a universal resolver unchanged: `GET /1.0/identifiers/{did}`,
+ * plus `/1.0/methods` and `/1.0/properties`. `/health` is for the host.
  */
 export function createServer(backend: ChainBackend): http.Server {
   return http.createServer(async (req, res) => {

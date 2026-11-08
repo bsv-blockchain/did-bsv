@@ -1,0 +1,69 @@
+# GitHub Pages build. The pages are the repository's own Markdown, staged by
+# scripts/stage-site.sh so that the specification, guides and vectors keep
+# the paths their relative links use.
+site_name: did:bsv
+site_description: The did:bsv Decentralized Identifier method on the BSV blockchain, its specification, mainnet vectors and reference resolver.
+site_url: https://did-bsv.bsvb.net/
+repo_url: https://github.com/bsv-blockchain/did-bsv
+repo_name: bsv-blockchain/did-bsv
+edit_uri: edit/main/
+docs_dir: .site-src
+site_dir: site
+strict: true
+
+nav:
+  - Overview: README.md
+  - Specification: spec/did-bsv.md
+  - Mainnet vectors: vectors/README.md
+  - Guides:
+      - Verify a DID by hand: docs/verify-by-hand.md
+      - Run your own resolver: docs/self-hosting.md
+      - The hosted resolver and hosting your own: docs/hosted-resolver.md
+  - Project:
+      - Contributing: CONTRIBUTING.md
+      - Security: SECURITY.md
+      - Changelog: CHANGELOG.md
+
+theme:
+  name: material
+  language: en
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.suggest
+    - content.code.copy
+    - content.action.edit
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: black
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+markdown_extensions:
+  - tables
+  - toc:
+      permalink: true
+      toc_depth: 3
+  - pymdownx.superfences
+  - pymdownx.highlight
+
+validation:
+  links:
+    absolute_links: warn
+    unrecognized_links: warn
+    anchors: warn
+
+plugins:
+  - search

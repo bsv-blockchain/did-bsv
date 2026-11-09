@@ -1,6 +1,6 @@
 # Issuing and managing a did:bsv
 
-This guide is for the producer side: the software that creates and changes identifiers. It follows the [specification](../spec/did-bsv.md) sections 3 and 5 and uses the producer library in `src/produce.ts`, which built every transaction in the [vectors](../vectors/README.md). The library is part of this repository; until it is published to npm, build the repository with `npm run build` and import from `dist/index.js`, or copy `src/produce.ts` and `src/script.ts` into your own project alongside `@bsv/sdk`.
+This guide explains how to create, update and deactivate identifiers using the producer library. It follows the [specification](../spec/did-bsv.md) sections 3 and 5 and uses the producer library in `src/produce.ts`, which built every transaction in the [vectors](../vectors/README.md). The library is part of this repository; until it is published to npm, build the repository with `npm run build` and import from `dist/index.js`, or copy `src/produce.ts` and `src/script.ts` into your own project alongside `@bsv/sdk`.
 
 Nothing here is specific to the Association. Anyone with a funded key can issue identifiers, and a resolver reads them all the same way.
 
@@ -14,7 +14,7 @@ Nothing here is specific to the Association. Anyone with a funded key can issue 
 
 ## Keys and roles
 
-Every DID output names two keys in order: the subject's, then the controller's. The controller is whoever issues the DID; the subject is whoever it identifies. Where they are the same party, use the same key in both slots. Both keys must sign to create a document and to update one; either alone can deactivate. There is no recovery for a lost key beyond rotation by the other key, so keep both where you can find them for the life of the identifier.
+Every DID output names two keys in order: the subject's, then the controller's. The controller is whoever issues the DID; the subject is whoever it identifies. Where they are the same party, use the same key in both slots. Both keys must sign to create a document and to update one; either alone can deactivate. Key rotation requires both existing keys. The method provides no recovery if either private key is lost. Keep both private keys secure for the life of the identifier.
 
 ## Create
 

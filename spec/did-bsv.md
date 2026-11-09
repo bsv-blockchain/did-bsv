@@ -4,11 +4,11 @@ Version 1.0, release candidate. Maintained by the BSV Association.
 
 ## Abstract
 
-This document specifies `did:bsv`, a Decentralized Identifier method whose verifiable data registry is the BSV blockchain. A `did:bsv` identifier is the transaction id of an issuance transaction. The DID document is carried in a chain of transactions that follow it, each spending output 0 of the one before, so that creation, every update, and deactivation form a single ordered, double-spend-protected, block-timestamped history. A resolver reconstructs the current document by walking that chain and verifies each transaction under simplified payment verification. The method is described from the transactions that carry it on BSV mainnet, so that producers and resolvers agree on it without reference to any one implementation.
+This document specifies `did:bsv`, a Decentralized Identifier method whose verifiable data registry is the BSV blockchain. A `did:bsv` identifier is the transaction id of an issuance transaction. The DID document is recorded in a transaction chain, with each transaction spending output 0 of its predecessor. Creation, updates and deactivation form an ordered history protected against double spending and timestamped by the blocks that contain them. A resolver reconstructs the current document by walking that chain and verifies each transaction under simplified payment verification. The method is described from the transactions that carry it on BSV mainnet, so that producers and resolvers agree on it without reference to any one implementation.
 
 ## Status
 
-This is the release candidate for version 1.0 of the `did:bsv` method specification. It will be declared final once the text has been reviewed outside its authors. It is the specification referenced by the `bsv` entry in the W3C DID extensions registry and is maintained in the companion repository, which also holds the mainnet vectors, the conformance tests and the reference resolver. Changes are made by pull request to that repository; a change that alters how an existing transaction is read is a new major version.
+This is the release candidate for version 1.0 of the `did:bsv` method specification. It will be declared final once the text has been reviewed outside its authors. It is maintained in the companion repository, which also holds the mainnet vectors, the conformance tests and the reference resolver. Changes are made by pull request to that repository; a change that alters how an existing transaction is read is a new major version.
 
 The conformance tests pin the following against the mainnet transactions in the companion `vectors/` directory: the identifier syntax of section 1; the output scripts of sections 3.1 to 3.4 as they appear on mainnet in the Association's reference identifiers; the signing rules of section 3.5, by recomputing the digest of a mainnet document spend and verifying both of its signatures; the resolution algorithm of section 6, against every vector and against synthetic chains for each error case; and the status codes and metadata of section 7. The document profile of section 4 is described from the documents on mainnet and is not enforced by the reference resolver, which returns whatever JSON object a document output carries. Section 8 is informative.
 
@@ -161,7 +161,7 @@ See section 7.
 
 A new document version is published by two transactions. First a funding transaction (section 3.3) spends the current document's output 0. That output is one of two, so either the subject or the controller can publish the funding transaction alone, and it brings in the funds the update needs. Then a document transaction spends the funding transaction's output 0. That output is two of two, so the new document carries both signatures. Every new version, including every key rotation, is therefore agreed by both parties, and neither can change the document alone. A holder who is both subject and controller signs twice.
 
-A document transaction that spends a document output directly is not an update. The document output is one of two, so a single keyholder could publish such a transaction and rewrite the document or rotate the other party out alone, which is what this method exists to prevent. A conforming resolver reports a chain that contains one as `invalidDidData` with reason `directUpdate` (section 6). The spent tip cannot be spent again, so the DID is then frozen; its controller's remedy is a successor DID.
+A document transaction that spends a document output directly is not an update. Because a document output requires only one signature, spending it directly could let either keyholder change the document or replace the other party's key without their approval. A conforming resolver reports a chain that contains one as `invalidDidData` with reason `directUpdate` (section 6). The spent tip cannot be spent again, so the DID is then frozen; its controller's remedy is a successor DID.
 
 Worked example: `did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2` was updated by the funding transaction `60673adfced71cdfbc5e65ff26d3766c9d90c9dc26e6d1f025305067841df183`, signed by the subject, followed by the document `183f571640b3a4bf90570c8476fbaacf78cc471f6cd96872e72f5b701b850f75`, signed by the subject and the controller. That document rotates the subject key: its output names a new subject key and its payload lists the new verification method.
 
@@ -279,7 +279,7 @@ SPV proves that a transaction is in a block. It does not prove that the block is
 
 Block timestamps order the history approximately. They are not qualified timestamps and MUST NOT be treated as such.
 
-The method defines no recovery for a lost key beyond rotation by the other key. A self-controlled DID whose single key is lost is frozen at its last document and cannot be revoked.
+Key rotation requires both existing keys. The method provides no recovery if either private key is lost. A self-controlled DID whose single key is lost is frozen at its last document and cannot be revoked.
 
 ## 10. Privacy considerations
 
@@ -289,7 +289,7 @@ Two DIDs that share a controller key, or whose documents name the same `controll
 
 ## 11. History and acknowledgements
 
-This document was written by the BSV Association from `did:bsv` transactions on BSV mainnet and from W3C DID Core. Every script, opcode and signing rule it states is pinned by the Association's reference identifiers in the companion vectors, which exercise all four transaction kinds, and by the producer library that created them. The BSV Association holds the `bsv` entry in the W3C DID extensions registry.
+This document was written by the BSV Association from `did:bsv` transactions on BSV mainnet and from W3C DID Core. Every script, opcode and signing rule it states is pinned by the Association's reference identifiers in the companion vectors, which exercise all four transaction kinds, and by the producer library that created them.
 
 ## 12. References
 

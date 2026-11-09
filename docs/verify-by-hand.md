@@ -1,6 +1,6 @@
 # Verifying a did:bsv by hand
 
-You do not need this repository, the hosted resolver, or anyone's word to check what a `did:bsv` says. The whole record is on the BSV blockchain and a block explorer shows it. This page walks one DID through WhatsOnChain so you can see where every field of a resolver's answer comes from. The DID chosen is one of the Association's reference identifiers: created under a separate controller, then updated once with a key rotation, so its chain shows an issuance, two documents and the funding transaction between them.
+You can inspect a `did:bsv` directly on the BSV blockchain using a block explorer. This page walks one DID through WhatsOnChain so you can see where every field of a resolver's answer comes from. The DID chosen is one of the Association's reference identifiers: created under a separate controller, then updated once with a key rotation, so its chain shows an issuance, two documents and the funding transaction between them.
 
 ## 1. The identifier is a transaction
 

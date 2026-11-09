@@ -1,6 +1,6 @@
 # Contributing
 
-This repository holds the `did:bsv` method specification, the mainnet vectors that pin it, and the reference resolver. Changes to any of them are made by pull request against `main`. The tests are the gate: a pull request that does not pass `npm test` is not reviewed.
+This repository holds the `did:bsv` method specification, the mainnet vectors that pin it, and the reference resolver. Changes to any of them are made by pull request against `main`. Pull requests must pass `npm test` before review.
 
 ## What kind of change you are making
 
@@ -10,7 +10,7 @@ This repository holds the `did:bsv` method specification, the mainnet vectors th
 
 **A resolver change** is any change under `src/`. It must keep every vector's expected result unchanged unless it accompanies a specification change of the first kind, and it must come with a test.
 
-**A new vector** is a real mainnet chain added under `vectors/`. Fetch it with `scripts/fetch-vectors.ts`, write its `expected` block by hand after checking the chain facts against a block explorer, add its name to the list in `tests/vectors.test.ts`, and describe it in `vectors/README.md`. A vector that exercises something no existing vector covers, such as a funding transaction, is especially wanted.
+**A new vector** is a real mainnet chain added under `vectors/`. Fetch it with `scripts/fetch-vectors.ts`, write its `expected` block by hand after checking the chain facts against a block explorer, add its name to the list in `tests/vectors.test.ts`, and describe it in `vectors/README.md`. A vector that exercises something no existing vector covers is especially wanted.
 
 ## Writing
 

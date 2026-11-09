@@ -1,6 +1,6 @@
 # Self-hosting the resolver
 
-Anyone can run a `did:bsv` resolver. The method's security rests on every relying party being able to, and the BSV unified identity profile asks that resolution never depend on a single operator. This page is for the person running a second one.
+Anyone can run a `did:bsv` resolver. The method's security rests on every relying party being able to, and the BSV unified identity profile asks that resolution never depend on a single operator. This guide explains how to run your own resolver.
 
 ## What the service is
 
@@ -40,9 +40,9 @@ curl localhost:8080/1.0/identifiers/did:bsv:665e37443a885965495a123608fbf518832b
 
 ## What the service depends on
 
-The chain backend supplies three things: a transaction as BEEF, which carries the merkle path; the block a transaction is in; and which transaction, if any, spends a given output. The shipped backend takes all three from the WhatsOnChain API, and the SDK verifies merkle roots against block headers WhatsOnChain serves. That is one operator for both transactions and spend state, which the specification's section 6 asks an operator to state plainly, so here it is. The BSV unified identity profile goes further and requires that its normative resolution path not depend on a single public indexer; the hosted instance does not meet that requirement yet. A backend over an overlay node or a self-run node implements the same four-method interface in `src/chain.ts` and removes the dependency for both.
+The chain backend supplies three things: a transaction as BEEF, which carries the merkle path; the block a transaction is in; and which transaction, if any, spends a given output. The shipped backend takes all three from the WhatsOnChain API, and the SDK verifies merkle roots against block headers WhatsOnChain serves. The BSV unified identity profile goes further and requires that its normative resolution path not depend on a single public indexer; the hosted instance does not meet that requirement yet. A backend over an overlay node or a self-run node implements the same four-method interface in `src/chain.ts` and removes the dependency for both.
 
-Resolution of one DID costs three to five WhatsOnChain calls per transaction in its chain and takes a few seconds. Each call is abandoned after fifteen seconds and reported as 503, so a stalled upstream cannot hold a request open. The service does not cache. Put a cache in front of it if you serve many readers; results for a given `versionId` never change, and the current document changes only when a new transaction is mined.
+Resolution of one DID costs three to five WhatsOnChain calls per transaction in its chain and takes a few seconds. Each call is abandoned after fifteen seconds and reported as 503, so a stalled upstream cannot hold a request open. The service does not cache. For higher request volumes, add caching with a freshness policy: a document selected by `versionId` is fixed, but its deactivation status and chain metadata can change. The current document changes only when a new transaction is mined.
 
 ## Using it from a universal resolver
 

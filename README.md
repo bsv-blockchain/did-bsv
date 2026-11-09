@@ -2,11 +2,11 @@
 
 The `did:bsv` Decentralized Identifier method on the BSV blockchain: the method specification, mainnet test vectors, and the reference resolver that the BSV Association hosts.
 
-A `did:bsv` identifier is the transaction id of an on-chain issuance transaction. Its DID document lives in a chain of transactions that follow it, each spending the previous one, so the document can be updated, keys rotated and the identifier deactivated, with the whole history ordered and timestamped by the chain. Resolution walks that chain and verifies each transaction under SPV.
+A `did:bsv` identifier is the transaction id of an issuance transaction. Subsequent transactions carry the DID document and record updates, key rotations and deactivation. Each spends the previous transaction's output, creating an ordered history with block timestamps. A resolver follows this chain and verifies each transaction using SPV.
 
 ## About this specification
 
-The `did:bsv` method records an identifier as a chain of transactions on BSV mainnet. This specification was written by the BSV Association, which maintains the method and holds its entry in the W3C DID extensions registry, and every rule it states is pinned by the reference identifiers the Association issued for that purpose, so that an identifier created under the method resolves the same way wherever it is read. The specification is normative; the vectors pin every script, signing rule and resolution result it states, with the exceptions its Status section lists; the resolver is one conforming implementation, and anyone can run another. Issues and pull requests are welcome in this repository; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+The `did:bsv` method records an identifier as a chain of transactions on BSV mainnet. This specification is maintained by the BSV Association, and every rule it states is pinned by the reference identifiers the Association issued for that purpose, so that an identifier created under the method resolves the same way wherever it is read. The specification is normative; the vectors pin every script, signing rule and resolution result it states, with the exceptions its Status section lists; the resolver is one conforming implementation, and anyone can run another. Issues and pull requests are welcome in this repository; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Documents
 

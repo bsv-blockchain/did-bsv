@@ -11,7 +11,7 @@ Specification versions are declared in the header of `spec/did-bsv.md`. Resolver
 - A deactivated DID resolves with status 410 and carries its last document together with `deactivated: true`.
 - Terminology section, a complete example resolution response, and a licence statement.
 - The identifier carries no network marker and the registry is mainnet; `controller` is bound to the chain by checking the controller DID's key; document pushes use minimal encoding; `versionId` is the only query parameter.
-- To be declared final once a funding transaction has been exercised on mainnet and the text has been reviewed outside its authors.
+- To be declared final once the text has been reviewed outside its authors.
 
 ### Resolver 0.1.0
 

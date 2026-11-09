@@ -8,7 +8,7 @@ The BSV Association runs a public `did:bsv` resolver so that anyone can resolve 
 https://did.bsvb.net
 ```
 
-The hostname is provisional. It runs the current `main` branch, resolves against mainnet, and takes its transactions, block headers and spend state from WhatsOnChain, which is the dependency the specification's section 6 asks an operator to state. It is a public good with no availability commitment; a relying party that needs one should run its own, which the next section covers.
+The hostname is provisional. It runs the current `main` branch, resolves against mainnet, and takes its transactions, block headers and spend state from WhatsOnChain, which is the dependency the specification's section 6 asks an operator to state. The service has no availability commitment. To manage your own hosting and availability, follow the self-hosting instructions below.
 
 Check it:
 

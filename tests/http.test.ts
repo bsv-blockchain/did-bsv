@@ -109,6 +109,16 @@ describe('resolver HTTP service', () => {
     expect((await fetch(`${base}/health`)).status).toBe(200)
   })
 
+  it('serves a landing page at the root that points at the endpoints and the documentation', async () => {
+    const res = await fetch(`${base}/`)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    const html = await res.text()
+    expect(html).toContain('<title>did:bsv resolver</title>')
+    expect(html).toContain('/1.0/identifiers/did:bsv:')
+    expect(html).toContain('https://did-bsv.bsvb.net/')
+  })
+
   it('returns 404 for an unknown path and 405 for a non-GET', async () => {
     expect((await fetch(`${base}/nope`)).status).toBe(404)
     expect((await fetch(`${base}/1.0/identifiers/did:bsv:${'ab'.repeat(32)}`, { method: 'POST' })).status).toBe(405)

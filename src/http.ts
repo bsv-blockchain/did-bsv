@@ -1,11 +1,46 @@
 import http from 'node:http'
 import { ChainUnavailable, type ChainBackend } from './chain.js'
 import { resolve } from './resolve.js'
+import { VERSION } from './index.js'
 import type { DidResolutionResult, ResolutionStatus } from './types.js'
 
 const DID_CONTENT_TYPE = 'application/did+ld+json'
 const JSON_CONTENT_TYPE = 'application/json'
+const HTML_CONTENT_TYPE = 'text/html; charset=utf-8'
 const IDENTIFIERS = '/1.0/identifiers/'
+const DOCS_URL = 'https://did-bsv.bsvb.net/'
+const EXAMPLE_DID = 'did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2'
+
+/**
+ * The root page, for a person who opens the service in a browser. Everything
+ * a client needs is on the three paths below; this page only points at them
+ * and at the method's documentation.
+ */
+const LANDING = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>did:bsv resolver</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; color: #222; background: #fff; }
+  code { font-size: 0.95em; }
+  @media (prefers-color-scheme: dark) { body { color: #ddd; background: #111; } a { color: #8ab4f8; } }
+</style>
+</head>
+<body>
+<h1>did:bsv resolver</h1>
+<p>This service resolves <code>did:bsv</code> identifiers, which live as chains of transactions on the BSV blockchain. It implements section 7 of the <a href="${DOCS_URL}spec/did-bsv/">did:bsv method specification</a>; the <a href="${DOCS_URL}">method documentation</a> explains the method, how to verify an identifier by hand and how to run a resolver of your own.</p>
+<h2>Endpoints</h2>
+<ul>
+<li><code>GET /1.0/identifiers/{did}</code>, for example <a href="/1.0/identifiers/${EXAMPLE_DID}">${EXAMPLE_DID}</a></li>
+<li><code>GET /1.0/methods</code> and <code>GET /1.0/properties</code>, for universal resolver routing</li>
+<li><code>GET /health</code>, the chain height the service currently sees</li>
+</ul>
+<p>Reference resolver version ${VERSION}.</p>
+</body>
+</html>
+`
 
 type Reply = { status: number; contentType: string; body: unknown }
 
@@ -44,7 +79,7 @@ export function createServer(backend: ChainBackend): http.Server {
       console.error(JSON.stringify({ level: 'error', path: url?.pathname ?? rawPath, message: e instanceof Error ? e.message : String(e), stack: e instanceof Error ? e.stack : undefined }))
       reply = failure(500, 'internalError')
     }
-    const payload = JSON.stringify(reply.body)
+    const payload = typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body)
     res.writeHead(reply.status, {
       'content-type': reply.contentType,
       'content-length': Buffer.byteLength(payload),
@@ -60,6 +95,7 @@ async function route(method: string, url: URL, backend: ChainBackend): Promise<R
   if (method !== 'GET' && method !== 'HEAD') return { status: 405, contentType: JSON_CONTENT_TYPE, body: { error: 'methodNotAllowed' } }
   const path = url.pathname
 
+  if (path === '/' || path === '') return { status: 200, contentType: HTML_CONTENT_TYPE, body: LANDING }
   if (path === '/health') {
     try {
       return { status: 200, contentType: JSON_CONTENT_TYPE, body: { ok: true, height: await backend.currentHeight() } }

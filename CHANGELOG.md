@@ -16,6 +16,6 @@ Specification versions are declared in the header of `spec/did-bsv.md`. Resolver
 ### Resolver 0.1.0
 
 - Reference resolver over the WhatsOnChain API with SPV verification of every transaction, the HTTP interface of specification section 7, and a Docker image.
-- Rate-limited requests are retried with short waits; each request times out after fifteen seconds; the reason behind a 503 is logged.
+- Rate-limited requests are retried with short waits; each request times out after fifteen seconds; the reason behind a 503 is logged. The root path serves a landing page pointing at the endpoints and the documentation.
 - Hosted by the BSV Association at `https://did.bsvb.net`, provisional hostname. A producer library builds and signs all four transaction kinds, exported from the package entry point together with the reader and the resolver, with a guide in `docs/producing.md`.
 - Three mainnet vectors, the Association's reference identifiers, with offline tests run in continuous integration together with a Docker build.

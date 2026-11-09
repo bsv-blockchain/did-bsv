@@ -54,4 +54,4 @@ A DIF universal resolver routes `did:bsv` to a driver by pattern. Point the patt
 
 ## Operating notes
 
-The process logs one JSON line per request to stdout and errors to stderr. It exits cleanly on `SIGTERM`. `/health` returns 200 with the current chain height when the backend answers and 503 when it does not, so it doubles as a backend check. Nothing in the service writes to disk.
+The root path serves a short HTML page that names the endpoints and links to this documentation, for anyone who opens the service in a browser. The process logs one JSON line per request to stdout and errors to stderr. It exits cleanly on `SIGTERM`. `/health` returns 200 with the current chain height when the backend answers and 503 when it does not, so it doubles as a backend check. Nothing in the service writes to disk.

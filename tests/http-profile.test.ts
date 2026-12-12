@@ -35,6 +35,23 @@ describe('HTTP result negotiation and freshness', () => {
     } finally { server.close() }
   })
 
+  it('respects media type weights and order with whitespace around parameters', async () => {
+    const { server, url, active } = await service()
+    const original = 'application/did+ld+json'
+    try {
+      for (const [header, expected] of [
+        [`${original} ; q=0.3, ${accept}  ;  charset=utf-8  ;  q=0.8`, accept],
+        [`${accept} ; q=0.2, ${original} ; q=0.9`, original],
+        [`${original} ; q=0.5, ${accept} ; q=0.5`, original],
+        [`${accept} ; q=0, */*`, original],
+      ] as const) {
+        const response = await fetch(url + active.did, { headers: { accept: header } })
+        expect(response.headers.get('content-type')?.split(';')[0]).toBe(expected)
+        await response.body?.cancel()
+      }
+    } finally { server.close() }
+  })
+
   it('removes the document from a negotiated deactivated result, including a historical one', async () => {
     const { server, url, revoked } = await service()
     try {

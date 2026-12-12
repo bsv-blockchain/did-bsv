@@ -162,7 +162,7 @@ function wantsResult(accept = ''): boolean {
   let best = 0
   let selected = false
   for (const range of accept.toLowerCase().split(',')) {
-    const [type, ...params] = range.trim().split(/\s*;\s*/)
+    const [type, ...params] = range.split(';').map(part => part.trim())
     if (type !== RESULT_TYPE && type !== DID_CONTENT_TYPE) continue
     const weight = Number(params.find(p => p.startsWith('q='))?.slice(2) ?? 1)
     if (weight > best && weight <= 1) {

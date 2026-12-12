@@ -2,7 +2,7 @@
 
 A `did:bsv` identifies a subject through a history of signed transactions on BSV mainnet. The identifier stays the same when the subject rotates a key, publishes a new document or changes resolver.
 
-**Method specification** [1.0 release candidate](spec/did-bsv.md) · **Reference resolver** [0.2.0](CHANGELOG.md) · **Licence** [Apache 2.0](LICENSE)
+**Method specification** [1.0 release candidate](spec/did-bsv.md) · **Reference resolver** [0.2.1](CHANGELOG.md) · **Licence** [Apache 2.0](LICENSE)
 
 ## Resolve a DID
 
@@ -82,4 +82,4 @@ The tests use recorded mainnet data and synthetic histories. The [vector guide](
 
 ## Licence
 
-The code and specification use the [Apache License, Version 2.0](LICENSE). Dependencies retain their own terms. The pinned `@bsv/sdk` package includes its Open BSV licence in `LICENSE.txt`.
+The code and specification use the [Apache License, Version 2.0](LICENSE). Dependencies retain their own terms.

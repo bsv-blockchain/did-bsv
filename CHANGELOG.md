@@ -4,6 +4,11 @@ Specification versions are declared in the header of `spec/did-bsv.md`. Resolver
 
 ## Unreleased
 
+### Resolver 0.2.1
+
+- Restores resolution of documents whose inline JSON-LD contexts use a URN to name a public term such as `privateKeyJwk`. Resolver 0.2.0 could reject these documents with `invalidDocument`. The [compatibility guide](docs/compatibility.md) describes the accepted form.
+- Keeps producer checks, signature requirements and the results of all three recorded mainnet histories unchanged.
+
 ### Specification 1.0, revised release candidate
 
 - Clarifies signing authority for rotations and existing key handovers, the pending funding state, the document profile and the distinction between a historical key and current authority.
@@ -11,7 +16,7 @@ Specification versions are declared in the header of `spec/did-bsv.md`. Resolver
 - Separates the signatures needed to spend each output from the lock created for its successor. Explains how document selection and current status interact across [HTTP profiles](spec/did-bsv.md#74-optional-response-profiles).
 - Retains the same issuance identifiers, transaction model and three recorded mainnet results. See [compatibility and upgrades](docs/compatibility.md) for stricter validation and migration checks.
 
-### Resolver 0.2.0
+## Resolver 0.2.0 (deployed 2026-12-12)
 
 - Checks actual spends, signature scope and order, authorisation, document keys and block evidence. Reports incomplete source data as unavailable.
 - Checks unconfirmed transactions when the indexer omits the confirmation count. Rejects conflicting block data and ambiguous missing transaction responses.

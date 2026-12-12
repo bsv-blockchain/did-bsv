@@ -11,8 +11,8 @@ Run the commands from the repository root at the revision you intend to deploy. 
 The Dockerfile pins the base image by digest, installs locked dependencies and runs the service as an unprivileged user. Publish the port on loopback for a local trial.
 
 ```sh
-docker build -t did-bsv:0.2.0-local .
-docker run --rm -p 127.0.0.1:8080:8080 --env WOC_API_KEY did-bsv:0.2.0-local
+docker build -t did-bsv:0.2.1-local .
+docker run --rm -p 127.0.0.1:8080:8080 --env WOC_API_KEY did-bsv:0.2.1-local
 ```
 
 The `--env` flag passes the key from your shell environment if set. You can omit the flag for anonymous access. Shared rate limits can interrupt resolution.

@@ -54,6 +54,35 @@ describe('DID documents', () => {
     expect(valid({ extension: terms })).toBe(false)
   })
 
+  it('reads inline URN declarations without relaxing producer or extension checks', () => {
+    for (const terms of [
+      { privateKeyJwk: 'urn:example:privateKeyJwk', secretKeyMultibase: { '@id': 'URN:ex-1:keys/a%20b' } },
+      { kty: 'urn:example:kty', d: { '@id': 'urn:example:d' } },
+      { kty: 'https://example.org/kty', d: 'urn:example:d' },
+    ]) {
+      const context = { '@context': [DID_CONTEXT, terms] }
+      expect(valid(context)).toBe(true)
+      expect(valid({ extension: terms })).toBe(false)
+      expect(hasPrivateKey(context)).toBe(true)
+      expect(() => documentLockingScript({ subjectKey, controllerKey: subjectKey }, 'example', { ...base, ...context })).toThrow(/private key/)
+    }
+  })
+
+  it('still expands a locally declared HTTP prefix named urn', () => {
+    const terms = { urn: 'https://example.org/#', privateKeyJwk: 'urn:privateKeyJwk' }
+    expect(valid({ '@context': [DID_CONTEXT, terms] })).toBe(true)
+  })
+
+  it('requires a URN namespace and a correctly escaped name in an inline declaration', () => {
+    const context = (privateKeyJwk: string) => ({ '@context': [DID_CONTEXT, { privateKeyJwk }] })
+    expect(valid(context('urn:ab:x'))).toBe(true)
+    expect(valid(context(`urn:${'a'.repeat(32)}:%20`))).toBe(true)
+    for (const id of [
+      'urn:missing', 'urn:x:name', 'urn:-ab:x', 'urn:ab-:x', `urn:${'a'.repeat(33)}:x`,
+      'urn:ab:', 'urn:ab:/x', 'urn:ab:bad value', 'urn:ab:bad%Z', 'urn:ab:bad%22%', 'urn:ab:bad|value',
+    ]) expect(valid(context(id))).toBe(false)
+  })
+
   it('distinguishes inline JWK term declarations from private key parameters', () => {
     const terms = { kty: 'https://example.org/kty', d: { '@id': 'https://example.org/d' } }
     const context = { '@context': [DID_CONTEXT, terms] }
@@ -81,6 +110,8 @@ describe('DID documents', () => {
     { privateKeyRotationPolicy: { keys: [{ ...jwk, d: 'redacted' }] } },
     { '@context': [DID_CONTEXT, { privateKeyJwk: 'redacted' }] },
     { '@context': [DID_CONTEXT, { privateKeyJwk: 'data:text/plain,redacted' }] },
+    { '@context': [DID_CONTEXT, { kty: 'urn:example:kty', d: 'redacted' }] },
+    { '@context': [DID_CONTEXT, { privateKeyJwk: { '@id': 'urn:example:key', ...jwk, d: 'redacted' } }] },
     { '@context': [DID_CONTEXT, { kty: 'https://example.org/kty', d: 'redacted' }] },
     { '@context': [DID_CONTEXT, { kty: 'EC', d: 'https://example.org/d' }] },
     { '@context': [DID_CONTEXT, { kty: 'https://example.org/kty', d: { '@id': 'https://example.org/d', ...jwk, d: 'redacted' } }] },

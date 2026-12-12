@@ -1,4 +1,4 @@
-export const VERSION = '0.2.0'
+export const VERSION = '0.2.1'
 
 // The reader: parse identifiers and the four DID output scripts, and the
 // signing digest of section 3.5.

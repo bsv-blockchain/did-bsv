@@ -2,7 +2,7 @@
 
 A `did:bsv` identifies a subject through a history of signed transactions on BSV mainnet. The identifier stays the same when the subject rotates a key, publishes a new document or changes resolver.
 
-**Method specification** [1.0 release candidate](spec/did-bsv.md) · **Reference resolver** [0.2.0](CHANGELOG.md) · **Licence** [Apache 2.0](LICENSE)
+**Method specification** [1.0 release candidate](spec/did-bsv.md) · **Reference resolver** [0.2.1](CHANGELOG.md) · **Licence** [Apache 2.0](LICENSE)
 
 ## Resolve a DID
 

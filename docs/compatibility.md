@@ -2,7 +2,7 @@
 
 **You can keep an existing DID when changing resolvers.** The method still derives the identifier from the issuance transaction and follows output 0. The four transaction kinds, signing digest and document version identifiers are unchanged. Switching providers requires no signing keys.
 
-The three [recorded mainnet histories](../vectors/README.md) resolve to the same documents and statuses with resolver 0.2.0. Other histories can return a different result under stricter validation. Test the histories your application depends on before changing providers or upgrading from 0.1.0.
+The three [recorded mainnet histories](../vectors/README.md) resolve to the same documents and statuses with resolvers 0.2.0 and 0.2.1. Other histories can return a different result under stricter validation. Test the histories your application depends on before changing providers or upgrading from 0.1.0.
 
 ## Reading existing chains
 
@@ -43,9 +43,13 @@ For new updates keep both outgoing keys on the funding output and rotate on publ
 
 The funding handover rule has synthetic test coverage. A difference on a previously conforming history requires assessment under the [versioning policy](../CONTRIBUTING.md) before release.
 
-## Known limitation in 0.2.0
+## Inline context terms in 0.2.1
 
-An inline JSON-LD context can define a public term whose name resembles a private key field. For example, `{"privateKeyJwk": "urn:example:privateKeyJwk"}` inside `@context` declares a term without supplying a key. Resolver 0.2.0 can reject this declaration with `invalidDocument`. Include histories with inline contexts in migration checks.
+An inline JSON-LD context can name a public term that resembles a private key field. For example, `{"privateKeyJwk": "urn:example:privateKeyJwk"}` inside `@context` declares a term without supplying a key. Resolver 0.2.0 could return HTTP 502 with `invalidDocument` for an otherwise valid history containing this declaration.
+
+Resolver 0.2.1 recognises a direct [URN assigned name](https://www.rfc-editor.org/rfc/rfc8141.html#section-2) as a string or as the `@id` of a term definition. It preserves the signed document. This exception applies only to inline term definitions and excludes optional URN components. Nested key material still fails validation. The producer continues to reject private key fields before signing.
+
+During migration, check the current document and a historical version. Compare the original context, version ID and current deactivation status. No affected mainnet example is known. The regression test uses a signed synthetic history.
 
 ## Before switching a deployment
 

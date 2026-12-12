@@ -1,6 +1,7 @@
 import { PrivateKey, Transaction } from '@bsv/sdk'
 import { describe, expect, it, vi } from 'vitest'
 import { FixtureBackend } from '../src/chain/fixture.js'
+import { DID_CONTEXT } from '../src/document.js'
 import { didDocument, documentLockingScript, fundingLockingScript } from '../src/produce.js'
 import { resolve } from '../src/resolve.js'
 import { didFromTxid } from '../src/script.js'
@@ -120,6 +121,23 @@ describe('evidence at the backend boundary', () => {
 })
 
 describe('authorised histories', () => {
+  it('preserves a signed inline URN term through publication and historical resolution after revocation', async () => {
+    const { issuance, did, backend } = issued()
+    const context = [DID_CONTEXT, { privateKeyJwk: 'urn:example:privateKeyJwk' }]
+    const doc = spend(issuance, documentScript(documentFor(did, { '@context': context })), 300)
+    const versionId = backend.add(doc, 101)
+    const current = await resolve(did, backend)
+    expect(current.status).toBe(200)
+    expect(current.result.didDocument?.['@context']).toEqual(context)
+
+    backend.add(spend(doc, revocationScript(), 0), 102)
+    expect((await resolve(did, backend)).status).toBe(410)
+    const history = await resolve(did, backend, { versionId })
+    expect(history.status).toBe(200)
+    expect(history.result.didDocument).toEqual(current.result.didDocument)
+    expect(history.result.didDocumentMetadata).toMatchObject({ versionId, deactivated: true })
+  })
+
   it('keeps a mined document while joint publication is pending and accepts funding at input 1', async () => {
     const { did, backend, doc } = active()
     const funding = spend(doc, fundingScript(), 300, { inputIndex: 1, signers: [CONTROLLER] })

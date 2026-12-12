@@ -20,8 +20,15 @@ const keyField = /^(private|secret)[_-]?key(?:[_-]?(?:jwk|pem|der|hex|base58|bas
 const alternativeKey = /^publicKey(?:Pem|Der|Hex|Base58|Base64(?:Url)?|Multibase|Bytes|Raw|Cose|Gpg|Pgp)?$/i
 const privateParameters = ['d', 'k', 'p', 'q', 'dp', 'dq', 'qi', 'oth']
 
-function publicTerm(value: unknown, terms: ObjectValue): boolean {
+type KeyCheck = 'produce' | 'read'
+
+// RFC 8141 assigned names have a 2 to 32 character namespace and a non-empty name.
+const urnName = /^urn:[a-z0-9][a-z0-9-]{0,30}[a-z0-9]:(?!\/)[a-z0-9._~!$&'()*+,;=:@%/-]+$/i
+
+function publicTerm(value: unknown, terms: ObjectValue, mode: KeyCheck): boolean {
   let id = object(value) ? value['@id'] : value
+  // Only readers accept URN declarations. A local prefix named "urn" can still expand below.
+  if (mode === 'read' && typeof id === 'string' && urnName.test(id) && !/%(?![0-9a-f]{2})/i.test(id)) return true
   // Expand only locally declared HTTP(S) prefixes, without fetching contexts.
   if (typeof id === 'string' && !/^https?:\/\//i.test(id)) {
     const match = /^([a-z_][\w.-]*):([\w.-]+)$/i.exec(id)
@@ -37,7 +44,7 @@ function publicTerm(value: unknown, terms: ObjectValue): boolean {
 }
 
 /** Inspect extensions too. Walk iteratively so deep JSON cannot overflow the call stack. */
-function containsPrivateKey(value: unknown, mode: 'produce' | 'read'): boolean {
+function containsPrivateKey(value: unknown, mode: KeyCheck): boolean {
   const pending = [{ node: value, context: false }]
   const seen = new Set<object>()
   const seenContexts = new Set<object>()
@@ -48,13 +55,13 @@ function containsPrivateKey(value: unknown, mode: 'produce' | 'read'): boolean {
     if (node instanceof PrivateKey) return true
     visited.add(node)
     if (object(node) && 'kty' in node) {
-      const termDefinitions = context && publicTerm(node.kty, node)
-      if (node.kty === 'oct' || privateParameters.some(name => name in node && !(termDefinitions && publicTerm(node[name], node)))) return true
+      const termDefinitions = context && publicTerm(node.kty, node, mode)
+      if (node.kty === 'oct' || privateParameters.some(name => name in node && !(termDefinitions && publicTerm(node[name], node, mode)))) return true
     }
     for (const [name, child] of Object.entries(node)) {
       // A context can define a key term without publishing a key. Still scan its contents.
       if (mode === 'produce' && keyPrefix.test(name)) return true
-      if (mode === 'read' && keyField.test(name) && !(context && object(node) && publicTerm(child, node))) return true
+      if (mode === 'read' && keyField.test(name) && !(context && object(node) && publicTerm(child, node, mode))) return true
       if (child !== null && typeof child === 'object') {
         pending.push({ node: child, context: name === '@context' || (context && Array.isArray(node)) })
       }

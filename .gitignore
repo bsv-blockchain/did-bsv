@@ -8,3 +8,4 @@ dist/
 .vercel/
 .site-src/
 site/
+__pycache__/

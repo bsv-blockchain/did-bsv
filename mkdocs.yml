@@ -3,17 +3,19 @@
 # the paths their relative links use.
 site_name: did:bsv
 site_description: The did:bsv Decentralized Identifier method on the BSV blockchain, its specification, mainnet vectors and reference resolver.
-site_url: https://did-bsv.bsvb.net/
+site_url: https://bsvblockchain.com/docs/did/
 repo_url: https://github.com/bsv-blockchain/did-bsv
 repo_name: bsv-blockchain/did-bsv
 edit_uri: edit/main/
 docs_dir: .site-src
 site_dir: site
 strict: true
+hooks:
+  - scripts/docs_urls.py
 
 nav:
-  - Overview: README.md
   - Specification: spec/did-bsv.md
+  - Overview: README.md
   - Guides:
       - Resolve a DID: docs/hosted-resolver.md
       - Verify a DID by hand: docs/verify-by-hand.md

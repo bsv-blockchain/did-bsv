@@ -10,7 +10,7 @@ const RESULT_TYPE = 'application/did-resolution'
 const JSON_CONTENT_TYPE = 'application/json'
 const HTML_CONTENT_TYPE = 'text/html; charset=utf-8'
 const IDENTIFIERS = '/1.0/identifiers/'
-const DOCS_URL = 'https://did-bsv.bsvb.net/'
+const DOCS_URL = 'https://bsvblockchain.com/docs/did/'
 const EXAMPLE_DID = 'did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2'
 
 /**
@@ -32,7 +32,7 @@ const LANDING = `<!doctype html>
 </head>
 <body>
 <h1>did:bsv resolver</h1>
-<p>This service resolves <code>did:bsv</code> identifiers, which live as chains of transactions on the BSV blockchain. It implements section 7 of the <a href="${DOCS_URL}spec/did-bsv/">did:bsv method specification</a>; the <a href="${DOCS_URL}">method documentation</a> explains the method, how to verify an identifier by hand and how to run a resolver of your own.</p>
+<p>This service resolves <code>did:bsv</code> identifiers, which live as chains of transactions on the BSV blockchain. It implements section 7 of the <a href="${DOCS_URL}">did:bsv method specification</a>; the <a href="${DOCS_URL}overview/">method documentation</a> explains the method, how to verify an identifier by hand and how to run a resolver of your own.</p>
 <h2>Endpoints</h2>
 <ul>
 <li><code>GET /1.0/identifiers/{did}</code>, for example <a href="/1.0/identifiers/${EXAMPLE_DID}">${EXAMPLE_DID}</a></li>

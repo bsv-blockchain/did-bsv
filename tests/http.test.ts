@@ -116,7 +116,8 @@ describe('resolver HTTP service', () => {
     const html = await res.text()
     expect(html).toContain('<title>did:bsv resolver</title>')
     expect(html).toContain('/1.0/identifiers/did:bsv:')
-    expect(html).toContain('https://did-bsv.bsvb.net/')
+    expect(html).toContain('href="https://bsvblockchain.com/docs/did/">did:bsv method specification</a>')
+    expect(html).toContain('href="https://bsvblockchain.com/docs/did/overview/">method documentation</a>')
   })
 
   it('returns 404 for an unknown path and 405 for a non-GET', async () => {

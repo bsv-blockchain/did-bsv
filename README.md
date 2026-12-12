@@ -31,7 +31,7 @@ The DID contains the issuance transaction ID. It contains no hostname. To change
 
 ### Public resolvers
 
-The BSV Association operates [did.bsvblockchain.com](https://did.bsvblockchain.com/) and [did.bsvb.net](https://did.bsvb.net/) on the same service. Both use WhatsOnChain for transactions, headers and spend lookups. If you need an independent check, choose a separate chain data source. Any organisation can [run a resolver](docs/self-hosting.md) and connect its own backend.
+The BSV Association operates a public resolver at [did.bsvblockchain.com](https://did.bsvblockchain.com/). It uses WhatsOnChain for transactions, headers and spend lookups. If you need an independent check, choose a separate chain data source. Any organisation can [run a resolver](docs/self-hosting.md) and connect its own backend.
 
 ## Follow the transaction history
 

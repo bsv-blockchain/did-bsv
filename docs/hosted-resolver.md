@@ -1,6 +1,6 @@
 # Use the hosted resolver
 
-The BSV Association serves the same mainnet resolver at [did.bsvblockchain.com](https://did.bsvblockchain.com/) and [did.bsvb.net](https://did.bsvb.net/). Choose either base URL. Both names point to one service and share its dependencies. The root page shows the running version.
+Use [did.bsvblockchain.com](https://did.bsvblockchain.com/) as the base URL for the BSV Association's mainnet resolver. The root page shows the running version.
 
 **You can change resolvers without changing your DID.** A compatible mainnet resolver reads the same public transaction history. There is no transfer transaction, reissue or key exchange. You can also [run your own resolver](self-hosting.md).
 
@@ -39,7 +39,7 @@ These examples use the [default HTTP interface](../spec/did-bsv.md#7-resolver-ht
 
 ## Switch services
 
-The hosted service uses WhatsOnChain for transactions, block headers and spend lookups. Both hostnames depend on the same source and can fail together. For independent checks, choose a resolver with a separate source of chain data.
+The hosted service uses WhatsOnChain for transactions, block headers and spend lookups. For independent checks, choose a resolver with a separate source of chain data.
 
 1. Confirm the new resolver serves mainnet. The reference resolver returns `X-DID-BSV-Network: main`. The DID itself contains no network marker.
 2. Repeat the examples with the new `base`. Compare documents, version IDs, deactivation flags and transaction IDs. Block heights and confirmation counts can advance between requests.

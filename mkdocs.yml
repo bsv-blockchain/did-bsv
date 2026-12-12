@@ -14,18 +14,19 @@ strict: true
 nav:
   - Overview: README.md
   - Specification: spec/did-bsv.md
-  - Mainnet vectors: vectors/README.md
   - Guides:
+      - Resolve a DID: docs/hosted-resolver.md
+      - Verify a DID by hand: docs/verify-by-hand.md
+      - Issue, update and deactivate: docs/producing.md
+      - Run your own resolver: docs/self-hosting.md
       - Compatibility and upgrades: docs/compatibility.md
       - DIF Universal Resolver: docs/dif.md
-      - Issue and manage a DID: docs/producing.md
-      - Verify a DID by hand: docs/verify-by-hand.md
-      - Run your own resolver: docs/self-hosting.md
-      - The hosted resolver and hosting your own: docs/hosted-resolver.md
+  - Reference:
+      - Mainnet vectors: vectors/README.md
+      - Changelog: CHANGELOG.md
   - Project:
       - Contributing: CONTRIBUTING.md
       - Security: SECURITY.md
-      - Changelog: CHANGELOG.md
 
 theme:
   name: material
@@ -34,6 +35,7 @@ theme:
     - navigation.sections
     - navigation.top
     - navigation.footer
+    - navigation.tracking
     - toc.follow
     - search.suggest
     - content.code.copy

@@ -1,43 +1,51 @@
 # The did:bsv DID Method
 
-Version 1.0, release candidate. Maintained by the BSV Association.
+**Version 1.0, release candidate** · Maintained by the BSV Association
 
 ## Abstract
 
-This document specifies `did:bsv`, a Decentralized Identifier method whose verifiable data registry is the BSV blockchain. A `did:bsv` identifier is the transaction id of an issuance transaction. The DID document is recorded in a transaction chain, with each transaction spending output 0 of its predecessor. Creation, updates and deactivation form an ordered history protected against double spending and timestamped by the blocks that contain them. A resolver reconstructs the current document by walking that chain and verifies each transaction under simplified payment verification. The method is described from the transactions that carry it on BSV mainnet, so that producers and resolvers agree on it without reference to any one implementation.
+The `did:bsv` method uses BSV mainnet as its verifiable data registry. An issuance transaction establishes the identifier. Each later transaction spends output 0 of the preceding transaction. Together these spends record document publication, updates, key rotation and permanent deactivation.
+
+A resolver follows the spends, checks signing authority and verifies inclusion of each mined transaction using simplified payment verification (SPV). The identifier is independent of the resolver operator. A change of resolver requires no change to the identifier, document or signing keys.
 
 ## Status
 
-This is the release candidate for version 1.0 of the `did:bsv` method specification. It will be declared final once the text has been reviewed outside its authors. It is maintained in the companion repository, which also holds the mainnet vectors, the conformance tests and the reference resolver. Changes are made by pull request to that repository; a change that alters how an existing transaction is read is a new major version.
+This text is a release candidate for the method. The [reference resolver](../CHANGELOG.md) has its own version number. Finalisation requires review outside the authors. The [versioning policy](../CONTRIBUTING.md) requires a new major version for a change to how an existing transaction is interpreted.
 
-The companion repository contains three mainnet histories covering all four transaction kinds. Tests replay the original documents and expected resolution results, recompute the signatures and check inclusion proofs. Synthetic histories exercise additional authorisation, document and failure cases, including the compatibility rule in section 5.3. These examples establish specific properties of the method. They cannot establish that all historical software produced conforming transactions. Section 8 is informative.
+The [mainnet vectors](../vectors/README.md) cover all four transaction kinds. The conformance tests replay the documents, recompute signing digests, verify signatures and check recorded inclusion paths. Synthetic histories cover additional cases, including the funding handover in [section 5.3](#53-update). The examples establish compatibility with the histories they exercise. See [compatibility and upgrades](../docs/compatibility.md) for migration checks and known implementation limits.
 
-This specification and the companion repository are published under the Apache License, Version 2.0. The BSV Association asserts no patent or trademark claim over the method.
+This specification and the companion repository are published under the [Apache License, Version 2.0](../LICENSE). The BSV Association asserts no patent or trademark claim over the method.
 
 ## Conformance
 
-The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, and MAY are to be interpreted as described in RFC 2119 and RFC 8174 when, and only when, they appear in capitals. A conforming resolver implements sections 1 to 7 and reproduces each companion vector on its recorded chain, allowing for changes to height and confirmation count. A conforming producer follows sections 1 to 5 when writing new transactions. An optional HTTP profile does not change the interpretation of a transaction.
+The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT and MAY have the meanings in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) and [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174) only when capitalised.
+
+- **Producers** follow sections 1 to 5 when writing transactions. The read compatibility rule in section 5.3 describes a history that resolvers must recognise.
+- **Resolvers** implement sections 1 to 7 and reproduce the default response for each recorded history, allowing for changes to chain height and confirmation count. HTTP profiles are optional and leave transaction interpretation unchanged.
+- **Both** follow the applicable security and privacy requirements in sections 9 and 10. Section 8 and the worked examples are informative.
+
+For the transaction formats, start with [section 3](#3-transactions). For the resolution algorithm and HTTP contract, see [section 6](#6-resolution-algorithm) and [section 7](#7-resolver-http-interface).
 
 ## Terminology
 
-Terms from DID Core, such as DID, DID document, DID subject, DID controller, verifiable data registry, DID resolver and DID resolution, have the meanings given there. The following terms are specific to this document.
+Terms from [DID Core](https://www.w3.org/TR/did-core/), such as DID, DID document, DID subject, DID controller, verifiable data registry, DID resolver and DID resolution, have the meanings given there. The following terms are specific to this document.
 
-- **Issuance transaction.** The transaction whose id is the method-specific identifier. It creates the DID and carries no document. Section 3.1.
+- **Issuance transaction.** The transaction whose ID is the method-specific identifier. It creates the DID and carries no document. Section 3.1.
 - **Document transaction.** A transaction that carries a version of the DID document in output 0 and spends an issuance or funding output with both signatures. Section 3.2.
 - **Funding transaction.** A transaction that adds funds to a chain without changing the document, and whose two-of-two output requires both keys on the document transaction that follows. Section 3.3.
 - **Revocation transaction.** A transaction that deactivates the DID permanently with an unspendable output. Section 3.4.
 - **Chain.** The sequence of transactions from the issuance to the current tip, each spending output 0 of the one before.
 - **Tip.** The last mined transaction in a chain. Its output 0 is unspent unless it is a revocation.
 - **Subject key.** The compressed secp256k1 public key named first in a DID output's locking script, held by the DID subject or on its behalf.
-- **Controller key.** The compressed secp256k1 public key named second in a DID output's locking script, held by the party that created the DID.
+- **Controller key.** The compressed secp256k1 public key named second in a DID output's locking script, used for the controller's signature. Its holder can change through an authorised update.
 - **Identity code.** The second push of a DID output's `OP_RETURN` payload, a string the producer chooses to identify the controller deployment that created the DID.
 - **Producer.** Software that constructs and broadcasts DID transactions on behalf of a controller.
-- **SPV.** Simplified payment verification: proving that a transaction is in a block by checking its merkle path against the block header.
-- **BEEF.** Background Evaluation Extended Format, the serialisation in which the reference resolver fetches a transaction together with its merkle path.
+- **SPV.** Simplified payment verification checks a transaction's Merkle path against a block header to establish inclusion.
+- **BEEF.** Background Evaluation Extended Format, the format the reference resolver uses to obtain a mined transaction and its Merkle path.
 
 ## 1. DID syntax
 
-The method name is `bsv`. The method-specific identifier is the transaction id of the DID's issuance transaction, written as 64 lowercase hexadecimal characters in the conventional displayed byte order.
+The method name is `bsv`. The method-specific identifier is the transaction ID (txid) of the issuance, written as 64 lowercase hexadecimal characters in conventional display order. The following grammar uses ABNF with case-sensitive string literals.
 
 ```
 did-bsv = %s"did:bsv:" 64HEXDIGLOWER
@@ -45,51 +53,72 @@ HEXDIGLOWER = DIGIT / %x61-66
 DIGIT = %x30-39
 ```
 
-A resolver MUST reject an identifier containing uppercase hexadecimal digits, a method-specific identifier of any other length, or a DID path. A fragment identifies a part of the document and is handled per DID Core. The `versionId` query parameter is defined in section 7.
+A resolver MUST reject uppercase hexadecimal digits, a method-specific identifier of any other length and a DID path. A fragment such as `#subject-key` identifies a resource within the document. The reference resolver returns the document and leaves fragment selection to the caller.
 
-Example: `did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2`.
+Three identifiers play different roles in the [updated mainnet example](../vectors/mainnet-updated.json).
+
+| Value | Meaning |
+|---|---|
+| `did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2` | The DID, derived once from the issuance |
+| `ed3f3e7f2593aa1e809441138ccad66fff6020afcb3b15e906c4dfb80cab5019` | The first document's `versionId` |
+| `183f571640b3a4bf90570c8476fbaacf78cc471f6cd96872e72f5b701b850f75` | The document's `versionId` after key rotation |
+
+Only a document transaction ID selects a version. Section 7 defines the query syntax.
 
 ## 2. Verifiable data registry
 
-The registry is the BSV blockchain, that is, BSV mainnet. The identifier carries no network marker: a resolver serves exactly one network and MUST say which, and a deployment on a test network is for development only, since it resolves nothing issued on mainnet and nothing it issues is a `did:bsv` in the sense of this document. A DID is recorded as a chain of transactions. Every transaction in the chain MUST carry its DID payload in output 0, and every transaction after the first MUST spend output 0 of its predecessor. On a given accepted chain each output has at most one confirmed spend. A revocation ends the history with an unspendable output. Four kinds of transaction exist: issuance, document, funding and revocation.
+The registry is BSV mainnet. A DID contains no network marker. Each resolver serves one network and MUST identify it. Development networks can use the same syntax to test transactions in isolation. A test network transaction does not establish a mainnet DID.
 
-Every DID output carries an `OP_RETURN` payload whose first push is the six-byte marker `BSVDID` and whose second push is the identity code, a string the producer chooses to identify the controller that created the DID. The identity code MUST be a non-empty UTF-8 string in every transaction of a chain. It SHOULD be the same throughout a chain and SHOULD be unique to a controller deployment. No registry of identity codes exists; uniqueness is by convention.
+Every transaction in a DID history MUST carry its DID payload in output 0. After issuance each transaction MUST spend output 0 of its predecessor. Other outputs, including change, are outside the history. On an accepted chain each output has at most one confirmed spend. A revocation ends the history with an unspendable output.
 
-The two public keys that control a DID are the subject key and the controller key, both compressed secp256k1 points of 33 bytes. They appear in that order in every locking script that names them. A DID whose subject is its own controller MAY list the same key twice or two keys that the one holder controls; either way the holder supplies both signatures where both are required.
+Every DID output carries an `OP_RETURN` payload whose first push is the six-byte marker `BSVDID` and whose second push is the identity code, a string the producer chooses to identify the controller that created the DID. The identity code MUST be a non-empty UTF-8 string in every transaction of a chain. It SHOULD be the same throughout a chain and SHOULD be unique to a controller deployment. Producers choose these codes by convention. The code alone cannot establish control.
+
+The two public keys that control a DID are the subject key and the controller key, both compressed secp256k1 points of 33 bytes. They appear in that order in every locking script that names them. A self-controlled DID MAY list one key twice or two keys held by the same party. In either case the holder supplies two signatures whenever both slots are required.
 
 ## 3. Transactions
 
-Scripts are written as opcodes and pushes. Angle brackets denote a data push. Each push MUST be complete and use the shortest length prefix for its byte count. The threshold and key count MUST match the indicated opcodes exactly. Only issuance permits additional pushes after the indicated payload. Satoshi values quoted in the worked examples are the values the Association's producer chose, not requirements: an output need only carry enough to fund the fee of the transactions that will spend it.
+The table summarises the permitted transitions. Signatures in the third column authorise the spend of the **previous** output. The fourth column describes the lock on the **new** output.
+
+| Transaction | Previous DID output | Signatures on the DID input | New output 0 | Permitted next step |
+|---|---|---|---|---|
+| Issuance | None | No DID input | Two of two | First document |
+| Document | Issuance or funding, spent by input 0 | Both | One of two | Funding or revocation |
+| Funding | Document, spent by any one input | Either | Two of two | Updated document |
+| Revocation | Document, spent by input 0 | Either | Unspendable, zero satoshis | None |
+
+Scripts are written as opcodes and pushes. Angle brackets denote a data push. Each push MUST be complete and use the shortest length prefix for its byte count. The threshold and key count MUST match the indicated opcodes exactly. Only issuance permits additional pushes after the indicated payload.
+
+The method fixes the revocation output value at zero. Other amounts in the worked examples are illustrative. Additional inputs can cover fees. A funding transaction requires an additional input.
 
 ### 3.1 Issuance
 
-The issuance transaction creates the DID. Its txid becomes the method-specific identifier. It MUST have an output 0 with this locking script:
+The issuance transaction creates the DID. Its txid becomes the method-specific identifier. Output 0 MUST use the following locking script.
 
 ```
 OP_2 <subjectKey> <controllerKey> OP_2 OP_CHECKMULTISIG
 OP_RETURN <"BSVDID"> <identityCode> OP_1
 ```
 
-The threshold is two of two. The kind indicator is the opcode `OP_1` (byte `0x51`), not the character `1`. A producer MAY add further pushes after the kind indicator; a resolver MUST ignore them. The transaction MAY have other inputs and outputs; only output 0 is part of the DID.
+The threshold is two of two. The kind indicator is the opcode `OP_1` (byte `0x51`). A producer MAY add further pushes after the kind indicator. A resolver MUST check their encoding and ignore their contents. The transaction MAY have other inputs and outputs.
 
-Worked example: `665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2` is the issuance of the identifier `did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2`. Its output 0 carries 300 satoshis under `OP_2 <03cd35…> <037869…> OP_2 OP_CHECKMULTISIG OP_RETURN "BSVDID" "bsva" OP_1`, with the subject key first and the controller key second.
+In the [rotation example](../vectors/mainnet-updated.json), issuance `665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2` locks 300 satoshis in output 0. The subject key starts with `03cd35` and the controller key starts with `037869`. The identity code is `bsva`.
 
 ### 3.2 Document
 
-A document transaction publishes a version of the DID document. Its input 0 MUST spend output 0 of an issuance or funding transaction. Both of those outputs are two of two, so every document carries the signatures of both keys. A document transaction that spends a document output directly is not valid under this method; section 5.3 explains why and section 6 says how a resolver treats one. It MAY have further inputs to pay the fee, as the reference transactions do. Its output 0 MUST have this locking script:
+A document transaction publishes a version of the DID document. Input 0 MUST spend output 0 of an issuance or funding transaction with both signatures. Additional inputs MAY pay fees. Directly spending a document output with another document is invalid under section 5.3. Output 0 MUST use the following locking script.
 
 ```
 OP_1 <subjectKey> <controllerKey> OP_2 OP_CHECKMULTISIG
 OP_RETURN <"BSVDID"> <identityCode> <document>
 ```
 
-The threshold is one of two. The third push is the DID document as UTF-8 JSON text, pushed with the minimal encoding for its length: `OP_PUSHDATA2` at the sizes documents have in practice, `OP_PUSHDATA4` above 65,535 bytes. The keys MUST equal the keys of the transaction being spent, except where section 5.3 rotates them.
+The threshold is one of two. The third push after `OP_RETURN` carries the DID document as UTF-8 JSON. The length prefix depends on the byte count. For example, the 692-byte document below uses `OP_PUSHDATA2`. The keys MUST equal the keys of the output being spent, except where section 5.3 permits rotation.
 
-Worked example: `ed3f3e7f2593aa1e809441138ccad66fff6020afcb3b15e906c4dfb80cab5019` spends the issuance above with two signatures and a second input for the fee, and carries 300 satoshis under a one-of-two lock followed by the 692-byte document.
+The first document transaction, `ed3f3e7f2593aa1e809441138ccad66fff6020afcb3b15e906c4dfb80cab5019`, spends the issuance with two signatures and adds a second input for fees. Output 0 holds 300 satoshis and the 692-byte document.
 
 ### 3.3 Funding
 
-A funding transaction is the first half of every update. It spends the current document's output 0, which is one of two, so either keyholder can publish it alone, and it brings in the funds the update needs. One of its inputs MUST spend output 0 of a document transaction and another MUST supply funds. Its output 0 MUST have this locking script:
+Funding begins an update. Exactly one input MUST spend output 0 of the current document transaction. That input can be at any position and requires either holder's signature. Another input MUST supply funds. Output 0 MUST use the following locking script.
 
 ```
 OP_2 <subjectKey> <controllerKey> OP_2 OP_CHECKMULTISIG
@@ -98,11 +127,11 @@ OP_RETURN <"BSVDID"> <identityCode> OP_2
 
 The threshold is two of two, so the document transaction that spends it requires both keys. The kind indicator is the opcode `OP_2` (byte `0x52`).
 
-Worked example: `60673adfced71cdfbc5e65ff26d3766c9d90c9dc26e6d1f025305067841df183` spends the document above with the subject's signature alone, carries 300 satoshis under a two-of-two lock, and is in turn spent by the document `183f571640b3a4bf90570c8476fbaacf78cc471f6cd96872e72f5b701b850f75` with both signatures.
+The subject signed funding transaction `60673adfced71cdfbc5e65ff26d3766c9d90c9dc26e6d1f025305067841df183`. It spends the first document's output 0 and locks 300 satoshis under both keys. Both signatures are then required to spend this funding output.
 
 ### 3.4 Revocation
 
-A revocation transaction deactivates the DID permanently. Its input 0 MUST spend output 0 of a document transaction. Its output 0 MUST have a value of zero satoshis and this locking script:
+A revocation transaction permanently deactivates the DID when mined. Input 0 MUST spend output 0 of a document transaction with either holder's signature. Additional inputs can pay fees. Output 0 MUST have a value of zero satoshis and use the following locking script.
 
 ```
 OP_FALSE OP_RETURN <"BSVDID"> <identityCode> OP_3
@@ -110,32 +139,56 @@ OP_FALSE OP_RETURN <"BSVDID"> <identityCode> OP_3
 
 `OP_FALSE` first makes the output provably unspendable, so the chain cannot continue. The kind indicator is the opcode `OP_3` (byte `0x53`).
 
-Worked example: `1a0cf574ecd9499ff96649d722b60ced3275b962ebad82d317cf17338045a0ac` revokes `did:bsv:7a3d5be4f0cbafa185de4f3f9169d9e5658ddc68e463a29426839788c1d073be` by spending its document transaction `af2de49132bcc246005a08837db741cbfe0a2d8e73d1c05a0474106e1836e635` with the subject's signature alone.
+In the [deactivated history](../vectors/mainnet-deactivated.json), the subject signed revocation `1a0cf574ecd9499ff96649d722b60ced3275b962ebad82d317cf17338045a0ac`. It spends the document `af2de49132bcc246005a08837db741cbfe0a2d8e73d1c05a0474106e1836e635` and ends the history of `did:bsv:7a3d5be4f0cbafa185de4f3f9169d9e5658ddc68e463a29426839788c1d073be`.
 
 ### 3.5 Signing
 
-Spending a DID output requires signatures over the BIP143-style preimage used on BSV, with the following fixed choices. A producer MUST follow them; a verifier can check them against any mainnet document transaction.
+Producers MUST sign the DID input using the BIP143-style preimage used on BSV. Select the input that spends the previous DID output, including when a funding transaction places it after a fee input. Use the previous output's value in satoshis.
 
 - The sighash type is `SIGHASH_ALL | SIGHASH_FORKID`, byte `0x41`, appended to each DER signature.
 - The scriptCode is the entire locking script of the output being spent, including `OP_RETURN` and every push after it. Truncating at `OP_RETURN` produces a signature that does not verify.
 - The digest signed is the double SHA-256 of the preimage. Implementations whose signing primitive applies one SHA-256 itself, as the BSV TypeScript SDK's does, MUST hand it the single SHA-256.
-- Under `OP_CHECKMULTISIG` the unlocking script is `OP_0` followed by the signatures in the order of the keys: the subject's signature first, then the controller's. A one-of-two spend supplies `OP_0` and one signature.
+- The unlocking script starts with `OP_0`. A two-of-two spend supplies the subject signature followed by the controller signature. A one-of-two spend supplies one signature from either key.
 
-The conformance test `spendDigest` in the companion repository recomputes this digest for the input 0 of `ed3f3e7f2593aa1e809441138ccad66fff6020afcb3b15e906c4dfb80cab5019` and verifies both mainnet signatures against it, and shows that the truncated scriptCode does not verify. The producer library in the same repository signs with these rules, and its tests run every spend it produces through a script interpreter.
+The companion tests recompute the signing digest for input 0 of `ed3f3e7f2593aa1e809441138ccad66fff6020afcb3b15e906c4dfb80cab5019` and verify both recorded signatures. The same signatures fail when the previous locking script is truncated at `OP_RETURN`. See the [producer guide](../docs/producing.md) for signing with separate keyholders.
 
 ## 4. DID document profile
 
-The payload MUST be a UTF-8 JSON object. The following checks are local and require no retrieval of URLs in the document.
+A document payload MUST be a UTF-8 JSON object. Resolution checks the following properties locally, without fetching remote contexts or service endpoints.
 
-- The `id` MUST equal the bare DID derived from the issuance transaction. The first or only `@context` value MUST be `https://www.w3.org/ns/did/v1`. New producers SHOULD include `https://w3id.org/security/suites/jws-2020/v1` after it to define `JsonWebKey2020` and `publicKeyJwk`. Additional contexts are URLs or context objects. A resolver MUST accept the original DID context alone and MUST NOT add or rewrite contexts during resolution. JSON-LD consumers should check that the terms they use are defined before processing such documents.
-- At least one verification method MUST bind the first script key. The subject method MUST be listed in `verificationMethod` or embedded in `authentication`. Other methods can also be embedded in the relationship that uses them. Each definition MUST have a unique URI identifier (a fragment resolves against the DID), a DID as its `controller`, type `JsonWebKey2020` and one public key in `publicKeyJwk`. Its `kty` is `EC`, `crv` is `secp256k1`, and `x` and `y` MUST each decode from canonical unpadded base64url to 32 bytes. The pair MUST be a point on that curve. A verifier compares the compressed point with the script key.
-- `authentication` MUST be a non-empty array. Each entry in it or another verification relationship MUST embed a method or reference one defined in the document's `verificationMethod` array. A key authorised for one purpose is not automatically authorised for another.
-- If a different party controls the DID, the top-level `controller` MUST identify that party by a `did:bsv`, either directly or in a non-empty array of such DIDs. The subject key of the controlling DID MUST match the second script key for the version being relied upon. A relying party acting on this property SHOULD resolve the controller separately and verify the match and status. The reference resolver checks the identifier syntax only. It cannot verify custody. For self-control, `controller` SHOULD be omitted.
-- Other DID Core properties and extensions MAY be present. A producer MUST NOT publish private key material or personal data. A resolver MUST reject secret key parameters in a JWK. Implementations cannot reliably recognise every secret in arbitrary text.
+### 4.1 Identifier and context
 
-The resolver checks the local profile before returning a document. A successful lookup does not authenticate an organisation, validate a credential or establish the meaning of an extension.
+The `id` MUST equal the bare DID derived from the issuance transaction. The first or only `@context` value MUST be `https://www.w3.org/ns/did/v1`. New producers SHOULD include `https://w3id.org/security/suites/jws-2020/v1` after it to define `JsonWebKey2020` and `publicKeyJwk`. Further entries can be URLs or context objects.
 
-The current document of the reference identifier above, as the second document transaction carries it:
+A resolver MUST accept the original DID context alone and MUST NOT add or rewrite contexts. Before processing a document as JSON-LD, consumers should check that the terms they use are defined.
+
+### 4.2 Verification methods and relationships
+
+At least one verification method MUST bind the subject key in the document output. This definition MUST appear in `verificationMethod` or be embedded in `authentication`.
+
+Each method definition MUST meet all of these conditions.
+
+- Its `id` is a unique URI. Resolve fragment identifiers against the document DID when checking uniqueness and references.
+- Its `controller` is a DID and its `type` is `JsonWebKey2020`.
+- Its sole public key representation is `publicKeyJwk` with `kty` set to `EC` and `crv` set to `secp256k1`. Both `x` and `y` decode from canonical unpadded base64url to exactly 32 bytes each. The coordinates form a valid point on the curve.
+
+Compare the compressed point of the subject method with the first script key. This check establishes the binding between the document and the transaction.
+
+`authentication` MUST be a non-empty array. The other verification relationships are `assertionMethod`, `keyAgreement`, `capabilityInvocation` and `capabilityDelegation`. When present, each is an array. An entry MUST either embed a method definition or reference a definition in the top-level `verificationMethod` array. Embedded definitions apply to the relationship in which they occur.
+
+A consumer checks the relationship for the intended operation. For example, a key listed in `verificationMethod` can authenticate the subject only if `authentication` authorises it.
+
+### 4.3 Controller and extensions
+
+When a different party controls the DID, the top-level `controller` MUST identify that party by a `did:bsv`, directly or in a non-empty array of such DIDs. The controlling DID's subject key MUST match the second script key for the version being relied upon. For self-control, `controller` SHOULD be omitted.
+
+The reference resolver checks the syntax of a controller claim. A relying party acting on the claim SHOULD resolve the controller separately and check the key match and status. A successful resolution alone cannot establish custody or authenticate an organisation.
+
+Other DID Core properties and extensions MAY be present. Producers MUST NOT publish private key material or personal data. Resolvers MUST reject secret key parameters in a JWK. Implementations cannot reliably identify every secret in arbitrary text.
+
+### 4.4 Example document
+
+The second document in the [updated history](../vectors/mainnet-updated.json) uses the original single context. The new subject key appears in the verification method referenced by `authentication`.
 
 ```json
 {
@@ -156,9 +209,15 @@ The current document of the reference identifier above, as the second document t
 
 ### 5.1 Create
 
-A controller creates a DID by broadcasting an issuance transaction, waiting for its txid, and then broadcasting a document transaction that spends it with both signatures. The DID exists once the issuance is mined; it resolves once the document is mined. The two cannot be atomic, because the document names the DID and the DID is the issuance txid. If publication fails, check whether the transaction was accepted before retrying. While the original issuance output remains unspent, the producer MUST use it for the first document of that DID. A second issuance would create another DID. The Association's controller identifier `did:bsv:0d6f42636685629677c10e3f3c081a1c9f1e796911d2f1623ae6ff156575a8d9` is self-controlled: its issuance names the one key in both slots and its document `cb37159611ac247c703ed024469bedf90435dfaf5d0cc59a18441e4fa0922aff` is signed twice by that key.
+1. Construct and sign the issuance transaction. Compute its transaction ID from the final bytes. Changing those bytes can change the identifier.
+2. Form the DID by prefixing the issuance ID with `did:bsv:`. Put this value in the first document's `id`.
+3. Spend issuance output 0 with both signatures. The first document MUST preserve both issuance keys in order. Broadcast the issuance before its dependent document.
 
-A self-controlled DID may list one key in both slots of its scripts, as that identifier does, and then supplies two signatures from that key wherever both are required. Because the slots must still both be filled, a producer acting for a subject that holds no key MAY hold both keys and MUST then say so by naming itself in `controller`.
+The DID exists once issuance is mined. It resolves to a document once publication is mined. These are separate transactions and can appear in the same block. If publication appears to fail, check the transaction and spend status before retrying. While the original issuance output is unspent the producer MUST use it for the first document of that DID. Another issuance creates another DID.
+
+The self-controlled identifier `did:bsv:0d6f42636685629677c10e3f3c081a1c9f1e796911d2f1623ae6ff156575a8d9` uses one key in both slots. The document transaction `cb37159611ac247c703ed024469bedf90435dfaf5d0cc59a18441e4fa0922aff` carries two signatures from that key.
+
+A producer acting for a subject that holds no key MAY hold both keys and MUST then identify itself in `controller`.
 
 ### 5.2 Read
 
@@ -166,19 +225,20 @@ Resolve the bare DID using section 6. To read an earlier document, select its tr
 
 ### 5.3 Update
 
-An update requires funding followed by publication. Either current keyholder can sign the funding transaction. For a new update the producer MUST retain both current keys in the same order on the funding output. The next document spends it with both signatures. Its output can keep or rotate either or both keys. The subject verification method and any controller claim MUST correspond to the new output. A holder who controls both keys supplies both signatures.
+An update preserves the DID and creates another document version. For new transactions, use this sequence.
 
-**Pending update.** Until the next document is mined, the last published document remains current. The funding output requires two signatures. Neither keyholder can unilaterally revoke or cancel a mined funding transaction. Both SHOULD agree on the next document and check access to the keys before funding. Failure to complete publication can leave the DID indefinitely at its last version.
+1. **Fund the update.** Either current keyholder can sign the funding spend. The producer MUST retain both current keys in order on the funding output.
+2. **Publish the update.** Both current keys sign the new document transaction. Its output can retain or rotate either or both keys. The subject verification method and any controller claim MUST correspond to the new output.
 
-**Reading a handover.** This rule applies regardless of block height or publication date. A resolver MUST also accept a change to exactly one key in funding when the outgoing key for that slot signed the funding spend. The unchanged key and the incoming key MUST sign the next document, which MUST preserve both funding keys in order. The outgoing holder authorised the handover, while the incoming pair authorised the document. This rule never authorises a holder to replace the other holder's key alone. Any other change at funding or a second change on that publication is `invalidDidData`. The initial document MUST preserve both issuance keys.
+**While publication is pending**, the last mined document remains current. A mined funding output requires two signatures. A single signature cannot cancel funding, publish the next document or revoke the DID. Both holders SHOULD agree on the next document and confirm access to the keys before funding. Incomplete publication can leave the last document current indefinitely.
 
-A document transaction that spends a document output directly is not an update. Because a document output requires only one signature, spending it directly could let either keyholder change the document or replace the other party's key without their approval. A conforming resolver reports a chain that contains one as `invalidDidData` with reason `directUpdate` (section 6). The spent tip cannot be spent again, so the DID is then frozen; its controller's remedy is a successor DID.
+**Read compatibility for funding handovers.** Regardless of height or publication date, a resolver MUST also accept a change to exactly one key at funding when the outgoing key for that slot signed the spend. The unchanged key and the incoming key MUST sign the next document, which MUST preserve both funding keys in order. A change to the other holder's key alone, a change to both keys at funding or a further change on the handover publication yields `invalidDidData`.
 
-Worked example: `did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2` was updated by the funding transaction `60673adfced71cdfbc5e65ff26d3766c9d90c9dc26e6d1f025305067841df183`, signed by the subject, followed by the document `183f571640b3a4bf90570c8476fbaacf78cc471f6cd96872e72f5b701b850f75`, signed by the subject and the controller. That document rotates the subject key: its output names a new subject key and its payload lists the new verification method.
+**Direct updates are invalid.** A document output needs one signature. Spending it directly into another document would let one holder change the document without the other holder's signature. A resolver reports `invalidDidData` with reason `directUpdate`. Once mined, this spend consumes the previous output. The method has no recovery path from that output. A successor DID requires a new issuance.
+
+In the rotation example, both outgoing keys signed document transaction `183f571640b3a4bf90570c8476fbaacf78cc471f6cd96872e72f5b701b850f75`. Its output and document name the new subject key. The controller key and DID remain unchanged.
 
 Previous versions remain on chain. A verifier checking a signature against an earlier version also needs evidence of when the signature was made and a policy for subsequent compromise or deactivation.
-
-The DID is unchanged by any update. A document transaction's txid is the `versionId` of the version it carries.
 
 ### 5.4 Deactivate
 
@@ -186,56 +246,124 @@ While the unspent tip is a document, either holder can permanently deactivate th
 
 ## 6. Resolution algorithm
 
-A resolver reads only transactions that have been mined. A transaction in the mempool is not part of a chain yet, and a spend by an unconfirmed transaction leaves the mined state in force.
+Only mined transactions change the state of a DID. An explicitly unconfirmed spend leaves the mined state intact. If the resolver cannot establish the spend status, the outcome is unknown.
+
+### 6.1 Follow the history
 
 1. Parse the DID and version selector (sections 1 and 7). Return `invalidDid` for a malformed request or `methodNotSupported` for another method.
 2. Obtain the chain height and the transaction named by the DID. Return `notFound` for an unknown or explicitly unconfirmed issuance.
 3. Check the requested transaction ID against the bytes. Verify the transaction's own merkle path at the reported block height against an accepted header. The height MUST be at or below the observed tip. Check the header hash and time against the block metadata. Repeat these checks for every mined transaction.
 4. Read output 0 according to section 3. It MUST be an issuance output. Set this transaction as current with no document seen.
 5. Walk the chain until an unspent output, an explicitly unconfirmed spend or a revocation is reached.
-    1. Look up the spend of output 0. If unspent, stop. Otherwise obtain the named transaction. Its ID and the input referencing the exact previous outpoint MUST agree with the lookup. An explicitly unconfirmed spend ends the walk without changing the mined state.
+    1. Look up the spend of output 0. If the output is unspent, stop. Otherwise obtain the named transaction. Its ID MUST agree with its bytes and the lookup. Exactly one input MUST reference the previous transaction ID and output index 0. Check any input position given by the source. If the spend is explicitly unconfirmed and the evidence agrees, stop without applying it.
     2. Verify inclusion as in step 3. Block heights MUST be non-decreasing. Transactions at the same height MUST agree on the block hash and time. Check the input position, previous output value and locking script, signature count, signing keys, order and scope (section 3.5). Check the exact output form, including zero value on revocation.
     3. A document MUST follow issuance or funding. Reject direct document updates with `directUpdate`. Verify key continuity and changes under section 5.3, then check the local document profile in section 4. Record the latest document and any requested version.
     4. Funding MUST follow a document and have another input in addition to the DID spend. Check the funding keys and signer as in section 5.3. Revocation MUST follow a document and terminates the walk. Reject any other transition. Otherwise make the spending transaction current and repeat.
 6. Even for a historical lookup, finish checking the chain. Return the selected document or `notFound` if it was never published. Flag any subsequent deactivation or pending update.
 7. Without a selector, return `notFound` if no document has been published. Otherwise return the last document and its current status under section 7.
 
-A resolver MUST fail with `invalidDidData` for a malformed method transaction, an unauthorised transition or a proof that fails against an accepted header. Missing or contradictory source evidence, including a reported spend whose transaction cannot be obtained, MUST give `serviceUnavailable`. A failed lookup cannot establish that an output is unspent. A resolver MUST NOT silently fall back to an earlier document on either error.
+### 6.2 Decide whether the evidence is sufficient
 
-A resolver MUST verify every DID transaction under SPV, and SHOULD obtain the block headers it verifies against independently of the source that supplied the transactions. SPV proves inclusion; it does not prove that no later spend exists. The resolver's answer therefore rests on the spend lookups of step 5.1 being complete, and a resolver MUST state in its documentation what it relies on for transactions, headers and spend state. A public indexer MAY be used for all three; a deployment serving relying parties SHOULD NOT depend on a single indexer for everything, and MUST say so where it does. A resolver MUST terminate on any input: an index that reports a spend cycle, or a chain longer than the resolver is prepared to walk, is reported as `invalidDidData`.
+| Observation | Resolution decision |
+|---|---|
+| The source confirms that the output is unspent | Stop at this mined tip. |
+| The spending transaction matches the outpoint and is explicitly unconfirmed | Keep the last mined state. This also applies to a revocation waiting for confirmation. |
+| A spend is reported but the transaction is missing, its ID or input conflicts with the lookup, or its confirmation state is ambiguous | Return `serviceUnavailable`. |
+| A mined transaction lacks a proof, the header is unavailable or the block details conflict | Return `serviceUnavailable`. |
+| A supplied inclusion proof fails verification against an accepted header | Return `invalidDidData`. |
+| A mined transaction violates the script, signature, key transition or document rules | Return `invalidDidData`. |
+
+Missing or contradictory source evidence MUST give `serviceUnavailable`. The absence of a proof alone cannot establish that a spend is unconfirmed. A resolver MUST return `invalidDidData` for a malformed method transaction, an unauthorised transition or an inclusion proof that fails against an accepted header. It MUST NOT silently fall back to an earlier document on either error.
+
+For example, when a revocation is still unconfirmed, the last mined document remains current. A pending revocation alone sets neither `pendingUpdate` nor `deactivated`. Once that revocation is mined and verified the DID is deactivated. A source that cannot establish either state leaves the outcome unknown.
+
+### 6.3 Trust and termination
+
+A resolver MUST verify each mined DID transaction using SPV. It SHOULD obtain block headers independently of the source supplying the transactions. A Merkle path establishes inclusion under a header. The resolver relies on complete spend information to detect later changes.
+
+Resolvers MUST document their sources for transactions, headers and spend state. A public indexer MAY supply all three. A deployment serving relying parties SHOULD NOT rely on a single indexer for everything and MUST disclose when it does. The [reference backend](../docs/self-hosting.md#choose-your-chain-source) describes its evidence checks and dependencies.
+
+A resolver MUST terminate on every input. A spend cycle or a history exceeding the resolver's chain length limit yields `invalidDidData`.
 
 ## 7. Resolver HTTP interface
 
-A resolver exposes `GET /1.0/identifiers/{did}`. The DID MAY be percent-encoded. The optional `versionId` is a single document transaction ID in 64 lowercase hexadecimal digits. Repeated, conflicting or malformed selectors are invalid. The reference resolver rejects `versionTime` to avoid returning a current document for a time-based request. It ignores other unknown parameters.
+### 7.1 Requests
 
-**Default method response.** The established interface returns a JSON result envelope labelled `application/did+ld+json`. This is a compatibility convention of this method. Clients must read the enclosing metadata. The media type alone is insufficient to infer a bare DID document or support for all W3C HTTP bindings.
+```http
+GET /1.0/identifiers/{did}
+GET /1.0/identifiers/{did}?versionId={document-txid}
+```
 
-| Outcome | HTTP status | `didResolutionMetadata.error` |
+The DID MAY be percent-encoded. Use a single `versionId` containing the document transaction ID in 64 lowercase hexadecimal digits. Repeated, conflicting or malformed selectors are invalid. The reference resolver rejects `versionTime` and ignores unknown parameters.
+
+For example, this request selects the first published document of the DID from section 1.
+
+```http
+GET /1.0/identifiers/did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2?versionId=ed3f3e7f2593aa1e809441138ccad66fff6020afcb3b15e906c4dfb80cab5019
+```
+
+The resolver still verifies the history through its current tip. All four transactions in this example were mined in the same block. They share a timestamp, but their transaction IDs distinguish the two document versions.
+
+### 7.2 Default response
+
+The established method interface returns a JSON envelope labelled `application/did+ld+json`. Read the document from `didDocument` and check both metadata objects. The media type alone does not indicate a bare DID document.
+
+| Outcome | HTTP | `didResolutionMetadata.error` |
 |---|---|---|
-| Current document or matching historical version | 200 | none |
-| Deactivated, no version requested | 410 | `deactivated` |
-| Identifier malformed | 400 | `invalidDid` |
+| Active current document or a matching historical version | 200 | Absent |
+| Deactivated DID with no version requested | 410 | `deactivated` |
+| Malformed identifier, invalid selector or unsupported `versionTime` | 400 | `invalidDid` |
 | Another DID method | 501 | `methodNotSupported` |
-| Unknown, unconfirmed, no document yet, or `versionId` not found | 404 | `notFound` |
-| Chain contains a malformed or unverifiable transaction | 502 | `invalidDidData` |
+| Unknown or unconfirmed issuance, no published document or no matching version | 404 | `notFound` |
+| Invalid method data or a failed inclusion proof | 502 | `invalidDidData` |
 | Chain source unavailable, incomplete or contradictory | 503 | `serviceUnavailable` |
 | Resolver fault | 500 | `internalError` |
 
-`didResolutionMetadata` carries `contentType` on 200 and 410, and `blockHeight`, the chain height at which the status was determined, when known and included in the result. It MAY carry `reason` with one of `unconfirmed`, `issuedWithoutDocument`, `notIssuance`, `notDidTransaction`, `unexpectedKind`, `directUpdate`, `documentNotJson`, `invalidDocument`, `invalidSpend`, `invalidKeyChange`, `spvFailed`, `chainCycle`, `chainTooLong`.
+On 410 the default response returns the last document and sets `didDocumentMetadata.deactivated` to `true`. Other error responses have a null `didDocument` and an empty `didDocumentMetadata` object.
 
-`didDocumentMetadata` identifies the selected document with `versionId` (its transaction ID) and `versionTime` (its block time). The `created` value is the issuance block time. For a selected update, `updated` is that update's block time. It is absent for the first document. On a current deactivation with no version requested, the selected document is the last one and `updated` is the revocation block time. Times are RFC 3339 in UTC with second precision.
+`didResolutionMetadata` includes `contentType` on 200 and 410, and `blockHeight` when the observed chain height is available. It MAY give a more specific `reason`.
 
-The `method` object contains `transaction_id`, `transaction_raw` (hex) and `block` with `hash`, `blockheight`, `blocktime` and `confirmations`. These describe the selected document transaction, except that a current deactivation without a version request describes the revocation. A matching historical lookup retains the selected version's timestamps and transaction evidence even after revocation. Block height and confirmations describe the source's observed chain. The result does not contain a complete proof of the history.
+- Publication status can produce `unconfirmed` or `issuedWithoutDocument`.
+- Transaction and document checks can produce `notIssuance`, `notDidTransaction`, `unexpectedKind`, `directUpdate`, `documentNotJson`, `invalidDocument`, `invalidSpend` or `invalidKeyChange`.
+- Proof and traversal checks can produce `spvFailed`, `chainCycle` or `chainTooLong`.
 
-The current status applies to historical results too. Metadata carries `deactivated: true` for a deactivated DID. The reference resolver adds `pendingUpdate: true` while the mined tip is funding.
+### 7.3 Document version and current status
 
-**Optional result negotiation.** An explicit `Accept: application/did-resolution` selects the complete result format of the DID Resolution draft. The reference server adds `retrieved` and uses an error object with a W3C `type` URI. Invalid options return 400, unsupported time selection returns 501 and invalid documents or internal source failures return 500. Deactivation returns 410, `deactivated: true` and a null document, even for a matching historical version. Use the default interface to recover that document. This option implements result negotiation only. It makes no claim of full DID URL dereferencing support.
+**A historical lookup returns the selected version with the current status of the DID.** Check for `deactivated: true` even when the HTTP status is 200.
 
-For the DIF driver, a separate compatibility option combines that Accept value with `X-DID-BSV-Profile: dif`. It retains the document on 410, omits a deactivation error and supplies `_http_code` on errors for forwarding. The reference server varies its response on both headers and sets `Cache-Control: no-store`.
+| Field in `didDocumentMetadata` | Meaning |
+|---|---|
+| `created` | Block time of the issuance |
+| `versionId` | Transaction ID of the selected document |
+| `versionTime` | Block time of the selected document |
+| `updated` | Block time of the selected update, omitted for the first document. For a current deactivation without a selector, the revocation block time takes precedence. |
+| `pendingUpdate` | The reference resolver sets this to `true` while the mined tip is funding. |
+| `deactivated` | Set to `true` after a confirmed revocation, including on historical results. |
+| `method` | Evidence for the selected document, except that a current deactivation without a selector reports the revocation transaction. |
 
-`GET /1.0/methods` returns `["bsv"]` and `GET /1.0/properties` returns `{}`, for universal-resolver compatibility.
+Document metadata times use RFC 3339 in UTC with second precision. The `method` object contains `transaction_id`, `transaction_raw` (hexadecimal) and `block`. The block fields are `hash`, `blockheight`, `blocktime` (Unix seconds) and `confirmations`. The reference resolver subtracts `method.block.blockheight` from `didResolutionMetadata.blockHeight` and adds one to obtain the confirmation count. This evidence describes one transaction. Independent verification of the full history requires the preceding transactions, proofs, headers and spend lookups.
 
-A complete response for an active DID, as the reference resolver returns it for `did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2` after its update. `transaction_raw` is abbreviated here and is the full transaction hex in a real response; `blockHeight` and `confirmations` grow with every block.
+### 7.4 Optional response profiles
+
+The reference resolver supports the [DID Resolution result media type](https://www.w3.org/TR/did-resolution/). Request it explicitly with `Accept: application/did-resolution`. The optional [DIF profile](../docs/dif.md) also requires `X-DID-BSV-Profile: dif`. Sending only the profile header keeps the default response.
+
+The table shows HTTP status and document contents for a **deactivated DID**.
+
+| Request | Default method response | `application/did-resolution` | DIF profile |
+|---|---|---|---|
+| Current | 410, last document | 410, null | 410, last document |
+| Matching `versionId` | 200, selected document | 410, null | 410, selected document |
+| Unknown `versionId` | 404, null | 404, null | 404, null |
+
+For a current or matching historical result after revocation, both optional profiles set `deactivated: true` and omit the deactivation error. Both add `retrieved` to the resolution metadata. On other errors they use an object with a `type` URI. The DIF profile adds `_http_code` for forwarding.
+
+For both optional profiles, malformed selectors return 400, unsupported time selection returns 501, and invalid document data or chain source failures return 500. Response negotiation does not implement full DID URL dereferencing.
+
+The reference server sets `Cache-Control: no-store` and varies resolution responses on `Accept` and `X-DID-BSV-Profile`. The discovery endpoints `GET /1.0/methods` and `GET /1.0/properties` return `["bsv"]` and `{}` respectively.
+
+### 7.5 Example response
+
+This default response shows the updated document in block 974552. The example abbreviates `transaction_raw`. A real response contains the full transaction hex. The observed chain height and confirmation count can change between requests.
 
 ```json
 {
@@ -274,13 +402,23 @@ A complete response for an active DID, as the reference resolver returns it for 
 }
 ```
 
-A deactivated DID answers 410 with the last document in `didDocument`, `didResolutionMetadata.error` `deactivated`, and `didDocumentMetadata` carrying `deactivated: true`, the `versionId` of that document, `updated` from the revocation's block, and `method` describing the revocation transaction. The document is returned so that signatures made while the DID was active can still be checked against the keys it had; `deactivated: true` is the signal that nothing new should be accepted under it. An error answers with `didDocument` null, the error name in `didResolutionMetadata.error`, and an empty `didDocumentMetadata`.
+For comparison, the [deactivated history](../vectors/mainnet-deactivated.json) has a single document. The default interface distinguishes the selected version from the transaction that deactivated it.
+
+| Lookup | HTTP | `versionId` | `method.transaction_id` | `deactivated` |
+|---|---|---|---|---|
+| Current | 410 | Document | Revocation | `true` |
+| Select the document ID | 200 | Document | Document | `true` |
+| Select the revocation ID | 404 | Absent | Absent | Absent |
+
+See the [hosted resolver guide](../docs/hosted-resolver.md#resolve-a-did) for executable requests.
 
 ## 8. Interoperability
 
 ### 8.1 Other resolvers
 
-Any service that exposes the interface of section 7 can be substituted for another by changing a base URL. A resolver whose metadata departs from section 7 does not conform to this document, and a consumer SHOULD treat section 7, not any one implementation's output, as the contract. The companion vectors let a consumer check a resolver before relying on it.
+Changing the base URL is sufficient to switch between compatible resolvers on the same network using the same HTTP profile. The caller keeps the DID and any version selector. The change requires no new transaction or transfer of signing keys.
+
+Compare the [recorded histories](../vectors/README.md) before migrating. Check document contents, version IDs, transaction evidence and deactivation flags. Resolvers that use the same upstream source can share a failure even when they have different hostnames.
 
 ### 8.2 BRC-202 did:key identifiers
 
@@ -296,7 +434,7 @@ A separate identity profile may impose additional requirements on key derivation
 
 The issuance transaction ID commits to its serialised bytes using double SHA-256. A producer MUST use fresh inputs and secure key generation. Replaying identical issuance bytes identifies the same DID. Producing the same identifier from different bytes would require a hash collision or second preimage. The identifier has no network discriminator. Applications MUST isolate test networks from mainnet.
 
-The network evaluates the locking script when an output is spent. On BSV the multisignature check precedes the payload. A resolver MUST independently check the prefix and the method signatures in section 3.5. The ECDSA signatures over the full previous script, outpoints, values and new outputs authenticate publication, changes to the document and revocation. The document has no additional mandatory detached signature. Inclusion by itself establishes neither method validity nor authority to issue credentials.
+The network evaluates the locking script when an output is spent. On BSV the multisignature check precedes the payload. A resolver MUST independently check the prefix and the method signatures in section 3.5. Each DID signature commits to the input outpoints, the previous script and value of the DID input, and all new outputs. These signatures authorise publication, updates and revocation. The document has no additional mandatory detached signature. Inclusion by itself establishes neither method validity nor authority to issue credentials.
 
 A document output allows either holder to revoke or start funding. One malicious or compromised holder can deny service by making an invalid spend or leaving funding incomplete. A resolver MUST reject a non-conforming spend, even if mined. The old output is spent and the method provides no rollback. A funding handover requires the signature of the holder being replaced. A second change at publication is forbidden in that case. Two key slots can be held by one custodian. Separate keys alone cannot establish separate people, informed consent or independent custody.
 
@@ -330,13 +468,11 @@ The BSV Association maintains this specification and the companion implementatio
 
 ## 12. References
 
-- Decentralized Identifiers (DIDs) v1.0, W3C Recommendation, 2022. https://www.w3.org/TR/did-core/
-- DID Resolution, W3C. https://www.w3.org/TR/did-resolution/
-- DID Extensions, W3C. https://www.w3.org/TR/did-extensions-methods/
-- RFC 5234 and RFC 7405, ABNF and case-sensitive string literals.
-- RFC 3552 and RFC 6973, security and privacy considerations.
-- RFC 2119 and RFC 8174, key words for use in RFCs.
-- RFC 7515, JSON Web Signature, section 2 for base64url.
-- BRC-202, Identity-Key Decentralized Identifiers. https://github.com/bsv-blockchain/BRCs/blob/master/peer-to-peer/0202.md
-- BSV Unified Identity proposal. https://github.com/bsv-blockchain/identity
-- Companion repository with vectors, conformance tests and the reference resolver. https://github.com/bsv-blockchain/did-bsv
+- [Decentralized Identifiers (DIDs) v1.0](https://www.w3.org/TR/did-core/), W3C Recommendation.
+- [Decentralized Identifier Resolution v1](https://www.w3.org/TR/did-resolution/) and [DID Methods](https://www.w3.org/TR/did-extensions-methods/), W3C.
+- [RFC 5234](https://www.rfc-editor.org/rfc/rfc5234) and [RFC 7405](https://www.rfc-editor.org/rfc/rfc7405) for ABNF and case-sensitive string literals.
+- [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) and [RFC 8174](https://www.rfc-editor.org/rfc/rfc8174) for requirements terminology.
+- [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339) for timestamps and [RFC 7515, section 2](https://www.rfc-editor.org/rfc/rfc7515#section-2) for base64url.
+- [RFC 3552](https://www.rfc-editor.org/rfc/rfc3552) and [RFC 6973](https://www.rfc-editor.org/rfc/rfc6973) for security and privacy considerations.
+- [BRC-202, Identity-Key Decentralized Identifiers](https://github.com/bsv-blockchain/BRCs/blob/master/peer-to-peer/0202.md) and the [BSV Unified Identity proposal](https://github.com/bsv-blockchain/identity).
+- [Companion repository](https://github.com/bsv-blockchain/did-bsv) with vectors, conformance tests and the reference resolver.

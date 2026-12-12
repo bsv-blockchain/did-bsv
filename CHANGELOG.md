@@ -8,6 +8,7 @@ Specification versions are declared in the header of `spec/did-bsv.md`. Resolver
 
 - Clarifies signing authority for rotations and existing key handovers, the pending funding state, the document profile and the distinction between a historical key and current authority.
 - Specifies how incomplete source data, invalid transactions, requests for unsupported time selection and negotiated responses are handled. Expands security, privacy and interoperability guidance.
+- Separates the signatures needed to spend each output from the lock created for its successor. Explains how document selection and current status interact across [HTTP profiles](spec/did-bsv.md#74-optional-response-profiles).
 - Retains the same issuance identifiers, transaction model and three recorded mainnet results. See [compatibility and upgrades](docs/compatibility.md) for stricter validation and migration checks.
 
 ### Resolver 0.2.0

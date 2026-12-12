@@ -1,39 +1,46 @@
-# The hosted resolver, and hosting your own
+# Use the hosted resolver
 
-The BSV Association runs a public `did:bsv` resolver so that anyone can resolve an identifier without running infrastructure first. It is one instance of the reference resolver in this repository, and nothing about the method depends on it: the specification names no hostname, and any resolver that implements section 7 is interchangeable with it by changing a base URL.
+The BSV Association serves the same mainnet resolver at [did.bsvblockchain.com](https://did.bsvblockchain.com/) and [did.bsvb.net](https://did.bsvb.net/). Choose either base URL. Both names point to one service and share its dependencies. The root page shows the running version.
 
-## The BSVA instance
+**You can change resolvers without changing your DID.** A compatible mainnet resolver reads the same public transaction history. There is no transfer transaction, reissue or key exchange. You can also [run your own resolver](self-hosting.md).
 
-```
-https://did.bsvb.net
-```
+## Resolve a DID
 
-The hostname is provisional. Check the root page for its running version. It resolves against mainnet and takes its transactions, block headers and spend state from WhatsOnChain, which is the dependency the specification's section 6 asks an operator to state. The service has no availability commitment. To manage your own hosting and availability, follow the self-hosting instructions below.
-
-Check it:
+Try these [public mainnet examples](../vectors/README.md) in a shell with `curl`. The first DID has been updated. The second has been deactivated.
 
 ```sh
-curl https://did.bsvb.net/health
-curl https://did.bsvb.net/1.0/identifiers/did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2
-curl -o /dev/null -w '%{http_code}\n' https://did.bsvb.net/1.0/identifiers/did:bsv:7a3d5be4f0cbafa185de4f3f9169d9e5658ddc68e463a29426839788c1d073be
+base=https://did.bsvblockchain.com
+active=did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2
+revoked=did:bsv:7a3d5be4f0cbafa185de4f3f9169d9e5658ddc68e463a29426839788c1d073be
+version=af2de49132bcc246005a08837db741cbfe0a2d8e73d1c05a0474106e1836e635
+
+curl -sS -i "$base/1.0/identifiers/$active"
+curl -sS -i "$base/1.0/identifiers/$revoked"
+curl -sS -i "$base/1.0/identifiers/$revoked?versionId=$version"
 ```
 
-The first returns the chain height; the second returns the reference identifier that has been updated once, with status 200; the third returns 410, since that identifier has been deactivated.
+The default response contains the document in `didDocument`, its version and current status in `didDocumentMetadata`, and the resolution outcome in `didResolutionMetadata`. Check the HTTP status **and** the metadata.
 
-## Pointing a consumer at a resolver
+| Request | HTTP | What to look for |
+|---|---|---|
+| Current active DID | 200 | The latest mined document and its `versionId`. |
+| Current deactivated DID | 410 | The last document, `deactivated: true` and the revocation transaction in `method.transaction_id`. |
+| Published version of that deactivated DID | 200 | The requested document and its transaction, with `deactivated: true` still set. |
 
-A consumer names its resolver as a base URL and appends the paths of specification section 7. Pointing it at a different resolver is a configuration change; nothing on chain changes. Before switching, compare both services using the [compatibility guide](compatibility.md). If you use a DIF Universal Resolver, follow the [driver configuration and integration check](dif.md). The driver needs explicit option forwarding to select historical versions correctly.
+A `versionId` is the transaction ID of a published document. The issuance, funding and revocation IDs cannot select a document. A successful historical lookup can help verify an earlier signature. For new authentication, resolve the current DID and check that it is active and authorises the key.
 
-On the default interface, a current deactivation returns 410 with the last document. An earlier version of a deactivated identifier returns 200 and `deactivated: true`. In both cases reject the key for new authentication. A 503 means the resolver could not establish a result. Do not substitute a cached active response.
+These examples use the [default HTTP interface](../spec/did-bsv.md#7-resolver-http-interface). With `Accept: application/did-resolution`, both deactivated lookups return 410 and a null document. The [DIF driver profile](dif.md) retains the selected document on 410.
 
-## Hosting your own
+## Handle pending changes and failures
 
-The resolver is a single stateless Node process with no database, so it runs anywhere that can run a container or Node 22. [`self-hosting.md`](self-hosting.md) covers the process, its environment variables and what it depends on. For a hosted deployment on any platform:
+- **Update in progress.** Once funding is mined, the last document remains current with `pendingUpdate: true` until the replacement document is mined.
+- **Revocation awaiting confirmation.** A verified [unconfirmed spend](self-hosting.md#diagnose-pending-revocations) leaves the last mined document in force. The resolver does not use `pendingUpdate` to signal a pending revocation.
+- **HTTP 502 or 503 on the default interface.** A 502 indicates invalid DID data or a failed proof. A 503 means the resolver could not establish a result. Never treat a failed lookup as evidence that a DID is active. Honour `Cache-Control: no-store` even for historical queries.
 
-1. Build the image from the repository's `Dockerfile`, or let the platform build it; the image listens on `PORT`, which most platforms inject.
-2. Provide `WOC_API_KEY` through your deployment secret store. Anonymous requests are rate limited and can time out even at low traffic volumes.
-3. Give it a hostname and a certificate at your platform or reverse proxy. Nothing in the service depends on the name.
-4. Use `/health` as the platform's health check: it answers 200 with the chain height when the chain source is reachable and 503 when it is not.
-5. Verify from outside with the three commands above against your own hostname.
+## Switch services
 
-Record the exact revision, package version and image digest for each deployment. Verify the endpoints after deployment and retain a known working image for rollback. If you run a public instance, add it to the README's list of public resolvers by pull request.
+The hosted service uses WhatsOnChain for transactions, block headers and spend lookups. Both hostnames depend on the same source and can fail together. For independent checks, choose a resolver with a separate source of chain data.
+
+1. Confirm the new resolver serves mainnet. The reference resolver returns `X-DID-BSV-Network: main`. The DID itself contains no network marker.
+2. Repeat the examples with the new `base`. Compare documents, version IDs, deactivation flags and transaction IDs. Block heights and confirmation counts can advance between requests.
+3. Run the [migration checks](compatibility.md) with your own histories. Then change the base URL in your application, keeping the DID and any version selector intact.

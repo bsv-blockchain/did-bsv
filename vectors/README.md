@@ -1,13 +1,40 @@
 # Mainnet vectors
 
-Three real `did:bsv` transaction chains from BSV mainnet: the BSV Association's reference identifiers, issued on 2026-11-08 under the identity code `bsva` with the producer library in `src/produce.ts`. Each file holds every transaction's raw hex, its BEEF (which carries the BUMP merkle path), its block, the transaction that spends its output 0, and the resolution result a conforming resolver must return. Between them they exercise all four transaction kinds, and the specification cites no transaction that is not here.
+These three recorded histories use the identity code `bsva` and cover all four `did:bsv` transaction kinds. A vector pairs the public transaction bytes with the expected [default HTTP response](../spec/did-bsv.md#72-default-response). The examples are pinned to the recorded chain state.
 
-| File | DID | What it demonstrates |
+| Recording | History | Expected result |
 |---|---|---|
-| [`mainnet-controller.json`](mainnet-controller.json) | `did:bsv:0d6f4263…` | Issuance and document. Self-controlled: the one key fills both slots and signs twice. The controller named by the other two. |
-| [`mainnet-updated.json`](mainnet-updated.json) | `did:bsv:665e3744…` | Issuance, document, funding, document. A two-party DID updated the way the method requires: a funding transaction signed by the subject, then a document signed by both, rotating the subject key. Resolves as 200 with the second document. |
-| [`mainnet-deactivated.json`](mainnet-deactivated.json) | `did:bsv:7a3d5be4…` | Issuance, document, revocation signed by the subject alone. Resolves as 410 deactivated, carrying the last document. |
+| [Self-controlled DID](mainnet-controller.json) | Issuance, document | 200. The same key fills both slots and supplies two signatures. This DID is the controller named by the other two. |
+| [Subject key rotation](mainnet-updated.json) | Issuance, document, funding, replacement document | 200. The new document carries a different subject key. The DID and controller key stay the same. |
+| [Deactivated DID](mainnet-deactivated.json) | Issuance, document, revocation | 410. The last document accompanies the revocation evidence. A matching historical lookup returns 200 with `deactivated: true`. |
 
-Refresh a chain with `npx tsx scripts/fetch-vectors.ts <name> <issuance-txid>`. The script rewrites the chain and keeps `expected`, which is maintained by hand. `block.confirmations` and `blockHeight` change on every refresh and are ignored by the tests.
+## Read a recording
 
-The `chain` section of each file is a record of mainnet and can be checked against any block explorer. The `expected` section is a regression oracle: it records the result the reference resolver produced when the vector was written, after the chain facts it depends on (which output is spent by which transaction, which block each is in, what each document says) were checked independently. A change to a resolver that alters an `expected` result is either a bug or a specification change, and the tests make it visible as one.
+Start with `did` and follow the entries of `chain` in order. Each transaction after issuance spends output 0 of its predecessor. The [manual verification guide](../docs/verify-by-hand.md) includes code to check these links and the signatures offline.
+
+| Field | What it records |
+|---|---|
+| `txid` and `hex` | Displayed transaction ID and the signed transaction bytes in hexadecimal |
+| `kind` | Issuance, document, funding or revocation, derived from output 0 |
+| `beef` | Transaction data and the Merkle path used for inclusion checks |
+| `block` | Block hash, height, time and the confirmation count at capture |
+| `spentBy` | ID of the transaction spending output 0, or `null` at the recorded tip |
+
+The top-level `expected` object contains the status and result to compare against a resolver. The comparison allows the observed chain height and confirmation count to vary. A change to the document, selected transaction, key or deactivation flag warrants investigation.
+
+## Reproduce the results
+
+With Node.js 22 or later, run these commands from the repository root.
+
+```sh
+npm ci
+npm test -- tests/vectors.test.ts tests/resolve.test.ts tests/script.test.ts
+```
+
+The tests use recorded bytes and derive Merkle roots from the supplied paths. They check internal consistency. To establish current inclusion and spend status independently, verify the roots against a separate trusted header source and check for later spends of output 0.
+
+## Refresh a recording
+
+A refresh contacts WhatsOnChain and writes `vectors/<name>.json`. Run `npx tsx scripts/fetch-vectors.ts <name> <issuance-txid>` with the filename stem and the full issuance transaction ID. Review the resulting changes locally.
+
+The script preserves an existing `expected` object. For a new recording it leaves `expected` null. Check every link, document, signature and block against independent evidence before writing or changing expectations. Follow the [contribution and versioning policy](../CONTRIBUTING.md) when a result differs.

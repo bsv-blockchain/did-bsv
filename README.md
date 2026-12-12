@@ -82,4 +82,4 @@ The tests use recorded mainnet data and synthetic histories. The [vector guide](
 
 ## Licence
 
-The code and specification use the [Apache License, Version 2.0](LICENSE). Dependencies retain their own terms. The pinned `@bsv/sdk` package includes its Open BSV licence in `LICENSE.txt`.
+The code and specification use the [Apache License, Version 2.0](LICENSE). Dependencies retain their own terms.

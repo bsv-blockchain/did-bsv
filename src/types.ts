@@ -22,6 +22,9 @@ export type ResolutionReason =
   | 'unexpectedKind'
   | 'directUpdate'
   | 'documentNotJson'
+  | 'invalidDocument'
+  | 'invalidSpend'
+  | 'invalidKeyChange'
   | 'spvFailed'
   | 'chainCycle'
   | 'chainTooLong'
@@ -52,9 +55,11 @@ export interface DidDocumentMetadata {
   versionTime?: string
   /** The block time of the issuance transaction. */
   created?: string
-  /** The block time of the last update, or of the revocation. Absent when never updated. */
+  /** Selected update time, or revocation time for a current deactivation. Omitted for the initial document. */
   updated?: string
   deactivated?: boolean
+  /** A mined funding output awaits a jointly signed document. */
+  pendingUpdate?: true
   /** The transaction the answer rests on: the document, or the revocation. */
   method?: MethodMetadata
 }

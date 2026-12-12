@@ -4,6 +4,25 @@ Specification versions are declared in the header of `spec/did-bsv.md`. Resolver
 
 ## Unreleased
 
+### Specification 1.0, revised release candidate
+
+- Clarifies signing authority for rotations and existing key handovers, the pending funding state, the document profile and the distinction between a historical key and current authority.
+- Specifies how incomplete source data, invalid transactions, requests for unsupported time selection and negotiated responses are handled. Expands security, privacy and interoperability guidance.
+- Separates the signatures needed to spend each output from the lock created for its successor. Explains how document selection and current status interact across [HTTP profiles](spec/did-bsv.md#74-optional-response-profiles).
+- Retains the same issuance identifiers, transaction model and three recorded mainnet results. See [compatibility and upgrades](docs/compatibility.md) for stricter validation and migration checks.
+
+### Resolver 0.2.0
+
+- Checks actual spends, signature scope and order, authorisation, document keys and block evidence. Reports incomplete source data as unavailable.
+- Checks unconfirmed transactions when the indexer omits the confirmation count. Rejects conflicting block data and ambiguous missing transaction responses.
+- Keeps the last mined document available while revocation is unconfirmed when WhatsOnChain declines the proof bundle and the raw transaction, spend and proof status agree.
+- Supports an extra fee input for revocation and checks for private key fields before signing externally prepared documents.
+- Adds bounded retries, request deadlines, proof reuse, concurrent request sharing and an end-to-end health check. Logs omit DIDs and upstream exception details.
+- Adds independent document signing, an offline lifecycle example, a testnet dry run and an integration check with a pinned DIF Universal Resolver. For detached funding transactions, supply the original DID when signing.
+- Keeps the established HTTP response by default and supports explicit result negotiation. The Dockerfile pins its base image and includes the project licence.
+
+## Earlier candidates
+
 ### Specification 1.0, release candidate (2026-11-08)
 
 - First complete text of the method: syntax, the four transaction kinds and their scripts, signing rules, document profile, operations, resolution algorithm, resolver HTTP interface, interoperability, security and privacy considerations.

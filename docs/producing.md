@@ -1,139 +1,226 @@
 # Issuing and managing a did:bsv
 
-This guide explains how to create, update and deactivate identifiers using the producer library. It follows the [specification](../spec/did-bsv.md) sections 3 and 5 and uses the producer library in `src/produce.ts`, which built every transaction in the [vectors](../vectors/README.md). The library is part of this repository; until it is published to npm, build the repository with `npm run build` and import from `dist/index.js`, or copy `src/produce.ts` and `src/script.ts` into your own project alongside `@bsv/sdk`.
+The **issuance transaction ID** stays with the DID for its lifetime. Each signed **document transaction ID** identifies one version. Keep both kinds of ID. Your wallet manages the keys and fees, the producer library builds transactions locally, and your broadcaster submits the signed bytes.
 
-Nothing here is specific to the Association. Anyone with a funded key can issue identifiers, and a resolver reads them all the same way.
+Start with the [offline exercise](#start-offline), then [build and sign](#plan-the-keys-and-fees) the five transactions. To check an existing DID without signing anything, [follow a recorded mainnet history](verify-by-hand.md).
 
-## What you need
+## Start offline
 
-- Node 22 or later and `@bsv/sdk`.
-- A P2PKH key holding a few thousand satoshis. It pays fees and never appears in a DID. The nine transactions of the reference set cost 6,866 satoshis in total.
-- Two secp256k1 key pairs, or one if the subject is its own controller.
-- A way to broadcast a raw transaction and to fetch one by id. The examples use the WhatsOnChain API; any node or broadcaster works.
-- An identity code: a short string that names your deployment in every output, for example your organisation's short name. Keep it constant across a chain.
+From the repository root with Node.js 22 or later, run the following commands.
 
-## Keys and roles
+```sh
+npm ci
+npm run build
+npm run example
+```
 
-Every DID output names two keys in order: the subject's, then the controller's. The controller is whoever issues the DID; the subject is whoever it identifies. Where they are the same party, use the same key in both slots. Both keys must sign to create a document and to update one; either alone can deactivate. Key rotation requires both existing keys. The method provides no recovery if either private key is lost. Keep both private keys secure for the life of the identifier.
+After installation, the example runs without a network connection. It generates temporary keys, checks the scripts, simulates mining and resolves each state. It saves no keys and broadcasts nothing. The printed DID exists only in the simulation.
+
+The five transactions produce six lookups. The last lookup reads history without spending an output. These are the results for the [default HTTP interface](../spec/did-bsv.md#7-resolver-http-interface).
+
+| Lookup | Transaction just mined | DID signatures on that transaction | What to check |
+|---|---|---|---|
+| Issued | Issuance | None | 404, `issuedWithoutDocument` |
+| Created | First document | Both issuance keys | 200, first document ID as `versionId` |
+| Funded | Funding | Either current key | 200, first version with `pendingUpdate: true` |
+| Updated | Replacement document | Both funding keys | 200, same DID, new version and no pending flag |
+| Deactivated | Revocation | Either key on the replacement document | 410, last version with `deactivated: true` |
+| Historical | No new transaction | None | 200, first version with `deactivated: true` |
+
+Fee inputs have their own signatures. A transaction waiting for confirmation leaves the last mined state in force. If a resolver cannot establish the spend status, it reports the failure. Treat an HTTP 503 as an unknown state.
+
+## Try a testnet fee output
+
+For a dry run, have a disposable testnet wallet pipe one JSON object to the following command. It expects standard input and refuses interactive entry. Keep private keys out of shell arguments, terminal history, source files and logs.
+
+```sh
+npm run example -- --testnet
+```
+
+| Field | Value |
+|---|---|
+| `wif` | Compressed testnet private key in wallet import format, prefix `0xef` |
+| `beef` | Hex BEEF of the mined transaction containing the P2PKH fee output, including its merkle path |
+| `vout` | Numeric, zero-based index of the fee output. Allow 20,000 satoshis for this example |
+
+The program checks the key prefix, presence of a merkle path and whether the output pays that key. The wallet must independently check the network, inclusion and unspent status. The program still simulates all six lookups and discards the signed bytes. No funds move.
+
+### Check a live testnet rehearsal
+
+Use your own wallet and broadcaster with a disposable identifier. Revocation is permanent. Start a separate testnet resolver with `WOC_NETWORK=test npm start`. A DID contains no network marker, so check the resolver's `X-DID-BSV-Network: test` header. See [self-hosting](self-hosting.md) for configuration.
+
+For this rehearsal, check the network and fee before each submission. Wait for each transaction to be mined and verify its row in the [lookup table](#start-offline) before proceeding. In another terminal, set `DID` to the testnet DID and `FIRST` to the first signed document transaction ID. Run the second lookup after revocation.
+
+```sh
+curl -i "http://localhost:8080/1.0/identifiers/$DID"
+curl -i "http://localhost:8080/1.0/identifiers/$DID?versionId=$FIRST"
+```
+
+## Plan the keys and fees
+
+Each spendable DID output names two compressed secp256k1 public keys, subject first and controller second. One holder can control both keys or repeat the same key in both positions. Document publication always requires both signatures. Agree on backups before issuance. The method has no recovery procedure for a missing co-signer.
+
+Use a separate pay-to-public-key-hash (P2PKH) output for fees. The wallet supplies `{ tx, vout, key }`, where `tx` is the source transaction, `vout` is the output index and `key` controls that output. **Keep the builder's `change` object private.** It contains the fee key. Reusing fee inputs and change can link otherwise unrelated DIDs.
+
+### Set up a local exercise
+
+After `npm run build`, copy the JavaScript blocks from here onwards into one `.mjs` file in the repository root and run it with Node.js. This example uses two keys for self-control. The simulated fee output has no real value. Keep this setup separate from a live wallet.
+
+```js
+import { MerklePath, P2PKH, PrivateKey, Transaction, UnlockingScript } from '@bsv/sdk'
+import {
+  buildIssuance, buildFunding, buildRevocation, didDocument, didFromTxid,
+  prepareDocument, signDocument, finaliseDocument,
+} from './dist/index.js'
+
+const subject = PrivateKey.fromRandom()
+const controller = PrivateKey.fromRandom()
+const keys = {
+  subjectKey: subject.toPublicKey().toString(),
+  controllerKey: controller.toPublicKey().toString(),
+}
+
+const key = PrivateKey.fromRandom()
+const source = new Transaction()
+source.addInput({
+  sourceTXID: '11'.repeat(32), sourceOutputIndex: 0,
+  unlockingScript: new UnlockingScript([]),
+})
+source.addOutput({
+  lockingScript: new P2PKH().lock(key.toPublicKey().toHash()),
+  satoshis: 20_000,
+})
+source.merklePath = MerklePath.fromCoinbaseTxidAndHeight(source.id('hex'), 1)
+const fee = { tx: source, vout: 0, key }
+```
 
 ## Create
 
-Creation is two transactions. The first, the issuance, has nothing in it but the two keys; its id becomes the identifier. The second carries the document and must spend the issuance with both signatures.
+Choose a stable, public, non-personal UTF-8 identity code for the deployment. The issuance sets the two keys. The first document spends issuance output 0 and must preserve both keys.
 
-```ts
-import { PrivateKey, Transaction } from '@bsv/sdk'
-import { buildIssuance, buildDocument, didDocument, didFromTxid, type Utxo } from '@bsv/did-bsv'
-
-const subject = PrivateKey.fromWif(process.env.SUBJECT_WIF!)
-const controller = PrivateKey.fromWif(process.env.CONTROLLER_WIF!)
-const wallet = PrivateKey.fromWif(process.env.WALLET_WIF!)
-const keys = { subjectKey: subject.toPublicKey().toString(), controllerKey: controller.toPublicKey().toString() }
-
-// A P2PKH output the wallet key can spend. Fetch the transaction that holds it.
-const funding: Utxo = { tx: Transaction.fromHex(await rawTx(fundingTxid)), vout: fundingVout, key: wallet }
-
-const issuance = await buildIssuance({ keys, identityCode: 'example', fee: funding })
-await broadcast(issuance.tx)
+```js
+const issuance = await buildIssuance({ keys, identityCode: 'example', fee })
 const did = didFromTxid(issuance.tx.id('hex'))
-
-const document = await buildDocument({
-  previous: issuance.tx,
-  signers: [subject, controller],
-  document: didDocument({ did, subjectKey: keys.subjectKey, controllerDid: 'did:bsv:...' }),
-  fee: issuance.change!,
-})
-await broadcast(document.tx)
-```
-
-`didDocument` writes the section 4 profile: the subject key as the one verification method, `authentication` naming it, and `controller` when you pass one. Pass `extra` to add properties such as `assertionMethod` or `service`. Omit `controllerDid` for a self-controlled DID, and pass the same private key twice as `signers`.
-
-The two transactions can be broadcast back to back; the second spends the first in the mempool. The DID resolves once both are mined. If the document transaction is refused, do not issue again: the issuance output is unspent and the document can be written against it later. An identifier with an issuance and no document resolves as `notFound` with reason `issuedWithoutDocument`, which is exactly that state.
-
-## Update
-
-An update is also two transactions, and the order matters. First a funding transaction spends the current document's output; it needs one signature, from either party. Then the new document spends the funding output, which is two of two, so both parties sign. That is what makes every version co-signed. A document that spends a document directly is not an update, and a resolver rejects the whole chain as `invalidDidData`.
-
-```ts
-import { buildFunding } from '@bsv/did-bsv'
-
-const funding = await buildFunding({ previous: document.tx, signer: subject, fee: document.change! })
-await broadcast(funding.tx)
-
-const next = await buildDocument({
-  previous: funding.tx,
-  signers: [subject, controller],
-  document: didDocument({ did, subjectKey: keys.subjectKey, controllerDid: 'did:bsv:...', extra: { service: [] } }),
-  fee: funding.change!,
-})
-await broadcast(next.tx)
-```
-
-To rotate a key, pass `keys` with the new key in the rotated slot and list the new key in the document. The signers are still the keys of the funding output being spent, so a rotation is authorised by the outgoing key and the other party's key:
-
-```ts
-const rotated = { subjectKey: newSubject.toPublicKey().toString(), controllerKey: keys.controllerKey }
-const next = await buildDocument({
-  previous: funding.tx,
-  signers: [subject, controller],
-  keys: rotated,
-  document: didDocument({ did, subjectKey: rotated.subjectKey, controllerDid: 'did:bsv:...' }),
-  fee: funding.change!,
+if (!issuance.change) throw new Error('Supply another fee output for the document')
+const proposal = await prepareDocument({
+  previous: issuance.tx, did,
+  document: didDocument({ did, subjectKey: keys.subjectKey }),
+  fee: issuance.change,
 })
 ```
 
-From then on, spends of the new output are signed by `newSubject` and `controller`. Previous versions stay on chain with their block times, so anything signed under the old key is still verifiable against the version that was current.
+For external control, supply the controller's own `did:bsv` as `controllerDid` to `didDocument`. Resolve that DID separately and check its status and subject key against the second script key. A controller string alone cannot establish custody.
+
+The helper includes the DID v1 and JWS 2020 contexts, the subject's public JWK and an authentication reference. Use `extra` for extensions such as `{ assertionMethod: [did + '#subject-key'] }`. It cannot replace the identifier, contexts, controller, verification methods or authentication. The reader also accepts the original DID v1 context on its own.
+
+## Sign independently
+
+The coordinator signs the fee input during preparation. Send each signer the same unsigned DID proposal and the previous transaction as hex over an authenticated channel. Each signer should obtain the expected DID independently, verify the outpoint and its history, and review the exact document, keys, identity code, inputs, outputs, fee and change.
+
+```js
+const request = { tx: proposal.tx.toHex(), previous: issuance.tx.toHex() }
+
+function approve(request, expectedDid, signer) {
+  return signDocument({
+    tx: Transaction.fromHex(request.tx),
+    previous: Transaction.fromHex(request.previous),
+    did: expectedDid, signer,
+  })
+}
+
+const subjectSignature = approve(request, did, subject)
+const controllerSignature = approve(request, did, controller)
+```
+
+The local exercise simulates two signers in one process. With separate holders, each runs `approve` privately and returns only the hex signature. The coordinator checks the signatures in subject then controller order and completes the proposal in place.
+
+```js
+const first = finaliseDocument({
+  tx: proposal.tx, previous: issuance.tx, did,
+  signatures: [subjectSignature, controllerSignature],
+})
+const firstVersion = first.id('hex')
+```
+
+Record the transaction ID **after** finalisation. The signatures change the bytes and therefore the ID. If one custodian controls both keys, `buildDocument` combines these steps. It takes the arguments of `prepareDocument` plus `signers: [subject, controller]`. For a repeated key, provide it twice.
+
+On a live network, submit issuance first and the signed document second. If the issuance is mined but no document has confirmed, expect `404 issuedWithoutDocument`. Check for an existing spend or pending publication before retrying.
+
+## Update or rotate
+
+An update takes two transactions. Either holder signs funding, which spends the current document's output 0. The replacement document spends the funding output with both signatures. A direct document-to-document spend invalidates the history.
+
+**Arrange both approvals before submitting funding.** Once funding is mined, the previous document remains visible with `pendingUpdate: true`. Neither holder can revoke alone while the two-signature output is outstanding.
+
+```js
+if (!proposal.change) throw new Error('Supply another fee output')
+const funding = await buildFunding({ previous: first, signer: subject, fee: proposal.change })
+if (!funding.change) throw new Error('Supply another fee output')
+const newSubject = PrivateKey.fromRandom()
+const rotated = { ...keys, subjectKey: newSubject.toPublicKey().toString() }
+const update = await prepareDocument({
+  previous: funding.tx, did, keys: rotated,
+  document: didDocument({ did, subjectKey: rotated.subjectKey }),
+  fee: funding.change,
+})
+```
+
+Here funding preserves both keys. Both **outgoing** keys sign the new document, which installs the new subject key. For an ordinary update, keep both keys. For a controller rotation, supply the new controller key and adjust the controller DID as appropriate.
+
+### Restore the parent for detached signing
+
+Raw funding bytes omit the parent document transaction. Each signer and the coordinator must attach the verified parent before rotating keys. The example below reconstructs the funding input from the previous document. The signing helper checks that spend and prevents a second rotation during a key handover.
+
+```js
+function attachParent(fundingHex, documentHex) {
+  const previous = Transaction.fromHex(fundingHex)
+  const parent = Transaction.fromHex(documentHex)
+  const input = previous.inputs.find(i =>
+    i.sourceTXID === parent.id('hex') && i.sourceOutputIndex === 0)
+  if (!input) throw new Error('Funding does not spend the expected document')
+  input.sourceTransaction = parent
+  return previous
+}
+
+const fundingHex = funding.tx.toHex()
+const parentHex = first.toHex()
+const updateHex = update.tx.toHex()
+function approveUpdate(signer) {
+  return signDocument({
+    tx: Transaction.fromHex(updateHex),
+    previous: attachParent(fundingHex, parentHex),
+    did, signer,
+  })
+}
+const latest = finaliseDocument({
+  tx: update.tx, previous: attachParent(fundingHex, parentHex), did,
+  signatures: [approveUpdate(subject), approveUpdate(controller)],
+})
+```
+
+For a detached update that retains both keys, supply the original `did` and independently verify the funding spend and parent. See [compatibility and upgrades](compatibility.md) for the handover rule.
+
+After publishing the funding and signed update in order, compare the returned `versionId` with `latest.id('hex')`. Request `?versionId=` followed by `firstVersion` to recover the original document. A historical key may no longer have authority.
 
 ## Deactivate
 
-A revocation spends the current document's output into a zero-value, unspendable output. One signature, from either party, and no fee input: the document output's value pays the fee.
+Either key on the current document can revoke the DID. After the rotation, the new subject key signs. The revocation spends document output 0 at input 0 and creates a zero-value, unspendable output 0.
 
-```ts
-import { buildRevocation } from '@bsv/did-bsv'
-
-const revocation = await buildRevocation({ previous: document.tx, signer: subject })
-await broadcast(revocation.tx)
+```js
+const revocation = await buildRevocation({ previous: latest, signer: newSubject })
+for (const tx of [issuance.tx, first, funding.tx, latest, revocation.tx]) {
+  if (!await tx.verify('scripts only')) throw new Error('Script verification failed')
+}
+console.log({ did, firstVersion, latestVersion: latest.id('hex') })
 ```
 
-This is permanent. The DID resolves as 410 with its last document and `deactivated: true`, and nothing can be appended to the chain.
+By default, the entire document output pays the revocation fee. If needed, pass an additional unspent P2PKH output as `fee` to `buildRevocation`. Any change goes to the fee key at output 1. If `change` is null, the entire input value pays the fee.
 
-## Broadcasting, fees and change
+Submit a revocation only after confirming the current document and checking its unspent status. A confirmed revocation **permanently deactivates** the DID. The history remains public. Under the default interface, a current lookup then returns 410 and a matching historical lookup returns 200. Both carry `deactivated: true`.
 
-The builders take a `fee` output and return `change`, a new output under the same wallet key, so each transaction funds the next. The fee is one satoshi per byte by default (`feeRate` overrides it), and every DID output carries 300 satoshis (`value` overrides it). A revocation takes no fee source.
+## Before publishing
 
-```ts
-async function broadcast(tx: Transaction): Promise<string> {
-  const res = await fetch('https://api.whatsonchain.com/v1/bsv/main/tx/raw', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ txhex: tx.toHex() }),
-  })
-  if (!res.ok) throw new Error(`broadcast refused: ${await res.text()}`)
-  return tx.id('hex')
-}
-
-async function rawTx(txid: string): Promise<string> {
-  return (await fetch(`https://api.whatsonchain.com/v1/bsv/main/tx/${txid}/hex`)).text()
-}
-```
-
-Before broadcasting anything that spends real satoshis, run `await tx.verify('scripts only')`. It executes every input's unlocking script against the output it spends, multisig included, and returns `true` only if the network would accept the signatures. The library's tests do this for every transaction they build.
-
-## Signing
-
-The library signs exactly as specification section 3.5 requires: sighash `ALL | FORKID`, the scriptCode is the whole locking script including everything after `OP_RETURN`, and the signatures sit after `OP_0` in key order, subject first. If you sign with other tooling, the two mistakes that produce a signature the network rejects are truncating the scriptCode at `OP_RETURN` and hashing the preimage twice yourself before handing it to a signer that hashes once. `spendDigest` in `src/script.ts` computes the digest to sign, and the conformance test of the same name verifies it against the signatures on mainnet.
-
-## What goes in the document
-
-Only what the method needs: keys and, where relevant, the controller. The document is public forever, so never put personal data in it, and prefer identifying an organisation, a device or a role rather than a person. Services are allowed but each one is permanent too. Keep documents small; every byte is paid for once and stored by every node.
-
-## Mistakes to avoid
-
-- Spending a document output with a new document. It is not an update and it freezes the identifier.
-- Issuing a second time because the first document was refused. Write the document against the existing issuance instead.
-- Changing the identity code part way through a chain, or reusing another deployment's code.
-- Treating a mempool transaction as published. Resolvers read only mined transactions.
-- Losing either key. Rotation needs the outgoing key and the other party's; nothing else can change the document.
-
-## A complete example
-
-`scripts/mint-reference-set.ts` is the whole of this guide as one program. It issued the three reference identifiers in the vectors: a self-controlled controller DID, a two-party DID updated through a funding transaction with a subject key rotation, and a two-party DID deactivated by its subject. Run it with `--dry-run` against a funded key to see every transaction it would build without sending any.
+- **Verify each spend.** Check the signed bytes against the intended outpoints and run script verification with the source transactions attached. Check the candidate before adding a merkle proof. Script verification alone cannot establish inclusion, unspent status or miner acceptance.
+- **Check fees and change.** The builders default to one satoshi per byte and a nominal 300 satoshis for spendable DID outputs. Set `feeRate` and `value` where applicable. If `change` is null, supply a fresh fee output for the next step.
+- **Check external signatures.** Follow [section 3.5](../spec/did-bsv.md#35-signing). Use low-S DER signatures with `ALL | FORKID` (`0x41`) and the full locking script including the payload. The SDK applies the second SHA-256 to the value returned by `spendDigest`.
+- **Review public data.** Inspect every field and extension for private keys, personal data, credentials and confidential endpoints. The library catches common key fields, but arbitrary strings can still contain sensitive information. Removing a field from a later version leaves the original bytes public.

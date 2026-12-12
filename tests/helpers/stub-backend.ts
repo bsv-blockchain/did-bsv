@@ -2,8 +2,8 @@ import { MerklePath, Transaction, type ChainTracker } from '@bsv/sdk'
 import { ChainUnavailable, type BlockRef, type ChainBackend, type ChainTransaction } from '../../src/chain.js'
 
 /**
- * A backend for synthetic chains. Each mined transaction gets a one-transaction
- * block whose merkle root is the txid itself, and the tracker accepts exactly
+ * A backend for synthetic chains. Each mined transaction gets a two-transaction
+ * block with a synthetic coinbase sibling. The tracker accepts exactly
  * those roots unless told to reject everything.
  */
 export class StubBackend implements ChainBackend {
@@ -25,9 +25,9 @@ export class StubBackend implements ChainBackend {
     const txid = tx.id('hex')
     let block: BlockRef | null = null
     if (height != null) {
-      tx.merklePath = MerklePath.fromCoinbaseTxidAndHeight(txid, height)
-      this.roots.set(height, txid)
-      block = { hash: 'block-' + height, height, time }
+      tx.merklePath = new MerklePath(height, [[{ offset: 0, hash: 'ff'.repeat(32) }, { offset: 1, hash: txid, txid: true }]])
+      this.roots.set(height, tx.merklePath.computeRoot(txid))
+      block = { hash: height.toString(16).padStart(64, '0'), height, time }
     }
     this.txs.set(txid, { tx, block })
     for (const input of tx.inputs) {

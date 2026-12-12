@@ -61,7 +61,7 @@ describe('specification', () => {
   it('cites at least one transaction of every kind the vectors contain', async () => {
     const text = await readFile(SPEC, 'utf8')
     for (const v of await loadVectors()) {
-      for (const kind of ['issuance', 'document', 'revocation'] as const) {
+      for (const kind of ['issuance', 'document', 'funding', 'revocation'] as const) {
         const t = v.chain.find((t) => t.kind === kind)
         if (t != null) expect(text, `${v.name} ${kind}`).toContain(t.txid)
       }

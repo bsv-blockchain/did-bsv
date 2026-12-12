@@ -1,5 +1,6 @@
-import { Transaction } from '@bsv/sdk'
-import { describe, expect, it } from 'vitest'
+import { LockingScript, MerklePath, Transaction } from '@bsv/sdk'
+import { describe, expect, it, vi } from 'vitest'
+import { fetchChain } from '../scripts/fetch-vectors.js'
 import { loadVectors } from './helpers/vectors.js'
 
 const EXPECTED_NAMES = ['mainnet-controller', 'mainnet-deactivated', 'mainnet-updated']
@@ -55,5 +56,46 @@ describe('mainnet vectors', () => {
         expect(spendsPrev, `${v.name} ${cur.txid} spends ${prev.txid}:0`).toBe(true)
       }
     }
+  })
+})
+
+describe('vector refresh', () => {
+  it('does not truncate the recorded history on an ambiguous spend response', async () => {
+    const first = (await loadVectors())[0]!.chain[0]!
+    const replies = new Map([
+      ['hex', first.hex], ['beef', first.beef],
+      [first.txid, JSON.stringify({ txid: first.txid, blockhash: first.block.hash, blockheight: first.block.height, blocktime: first.block.time, confirmations: 1 })],
+    ])
+    vi.stubGlobal('fetch', async (url: string) => {
+      const data = replies.get(url.split('/').at(-1)!)
+      return data ? new Response(data) : new Response('<html>Unknown route</html>', { status: 404 })
+    })
+    try {
+      await expect(fetchChain(first.txid)).rejects.toThrow(/spend/)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('recognises an issuance with an extra push even when the final byte looks like revocation', async () => {
+    const first = (await loadVectors())[0]!.chain[0]!
+    const tx = Transaction.fromHex(first.hex)
+    const output = tx.outputs[0]!
+    output.lockingScript = LockingScript.fromBinary([...output.lockingScript.toBinary(), 1, 0x53])
+    const id = tx.id('hex')
+    tx.merklePath = MerklePath.fromCoinbaseTxidAndHeight(id, 1)
+    const responses = new Map([
+      [`/tx/${id}/hex`, tx.toHex()],
+      [`/tx/${id}/beef`, tx.toHexBEEF()],
+      [`/tx/hash/${id}`, JSON.stringify({ txid: id, blockhash: 'ab'.repeat(32), blockheight: 1, blocktime: 1, confirmations: 1 })],
+    ])
+    const read = async (path: string) => responses.get(path) ?? null
+    const chain = await fetchChain(id, read)
+    expect(chain[0]!.kind).toBe('issuance')
+    responses.set(`/tx/${id}/hex`, first.hex)
+    await expect(fetchChain(id, read)).rejects.toThrow(/transaction/)
+    responses.set(`/tx/${id}/hex`, tx.toHex())
+    responses.delete(`/tx/hash/${id}`)
+    await expect(fetchChain(id, read)).rejects.toThrow(/block/)
   })
 })

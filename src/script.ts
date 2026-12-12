@@ -3,10 +3,10 @@
  *
  * Every byte here is pinned by the reference transactions in `vectors/` and
  * checked in `tests/script.test.ts`. The functions are pure: bytes in, facts
- * out. Nothing here touches a network or a key.
+ * out. Nothing here touches a network or a private key.
  */
 
-import { Hash, LockingScript, OP, PublicKey, Transaction, TransactionSignature, Utils } from '@bsv/sdk'
+import { Hash, LockingScript, OP, PublicKey, Signature, Transaction, TransactionSignature, Utils, type ScriptChunk } from '@bsv/sdk'
 
 /** The protocol marker, six bytes, no space. */
 export const MARKER = 'BSVDID'
@@ -45,112 +45,93 @@ export type DidOutput =
       identityCode: string
     }
 
-interface Segment {
-  op: number
-  data?: number[]
+/** Check the encoding as well as the bytes. The SDK can return a short push with invalidLength set. */
+function minimalPush(chunk: ScriptChunk): boolean {
+  if (chunk.invalidLength) return false
+  if (chunk.data == null) return chunk.op === OP.OP_0 || chunk.op === OP.OP_1NEGATE || (chunk.op >= OP.OP_1 && chunk.op <= OP.OP_16)
+  const n = chunk.data.length
+  if (n < OP.OP_PUSHDATA1) return chunk.op === n
+  if (n <= 0xff) return chunk.op === OP.OP_PUSHDATA1
+  return chunk.op === (n <= 0xffff ? OP.OP_PUSHDATA2 : OP.OP_PUSHDATA4)
 }
 
-/**
- * The pushes inside an OP_RETURN payload.
- *
- * The SDK's binary parser hands everything after OP_RETURN back as one blob on
- * that chunk, so the pushes are read here with the same minimal-push rules the
- * writer used. An opcode with no payload, which is how the kind is written, is
- * returned as a segment with no data.
- */
-function segments(payload: number[]): Segment[] {
-  const out: Segment[] = []
-  let i = 0
-  while (i < payload.length) {
-    const op = payload[i]!
-    i += 1
-    if (op > 0 && op < OP.OP_PUSHDATA1) {
-      out.push({ op, data: payload.slice(i, i + op) })
-      i += op
-    } else if (op === OP.OP_PUSHDATA1) {
-      const n = payload[i]!
-      i += 1
-      out.push({ op, data: payload.slice(i, i + n) })
-      i += n
-    } else if (op === OP.OP_PUSHDATA2) {
-      const n = payload[i]! | (payload[i + 1]! << 8)
-      i += 2
-      out.push({ op, data: payload.slice(i, i + n) })
-      i += n
-    } else if (op === OP.OP_PUSHDATA4) {
-      const n = (payload[i]! | (payload[i + 1]! << 8) | (payload[i + 2]! << 16) | (payload[i + 3]! << 24)) >>> 0
-      i += 4
-      out.push({ op, data: payload.slice(i, i + n) })
-      i += n
-    } else {
-      out.push({ op })
-    }
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+function readText(chunk: ScriptChunk): string | null {
+  if (!chunk.data?.length) return null
+  try {
+    return utf8.decode(Uint8Array.from(chunk.data))
+  } catch {
+    return null
   }
-  return out
-}
-
-/** The OP_RETURN payload segments from the chunk at `index`, whichever way the parser split them. */
-function payloadAfter(chunks: LockingScript['chunks'], index: number): Segment[] {
-  const head = chunks[index]
-  if (head?.op !== OP.OP_RETURN) return []
-  if (head.data != null && head.data.length > 0) return segments(head.data)
-  return chunks.slice(index + 1).map((c) => (c.data != null && c.data.length > 0 ? { op: c.op, data: c.data } : { op: c.op }))
-}
-
-function markedPayload(chunks: LockingScript['chunks'], index: number): { identityCode: string; third: Segment | undefined } | null {
-  const parts = payloadAfter(chunks, index)
-  if (parts.length < 2) return null
-  if (parts[0]?.data == null || Utils.toUTF8(parts[0].data) !== MARKER) return null
-  if (parts[1]?.data == null) return null
-  return { identityCode: Utils.toUTF8(parts[1].data), third: parts[2] }
 }
 
 /**
- * Read a did:bsv output, or null when the script is somebody else's.
- *
- * Issuance, funding and document outputs are `<m> <subject> <controller> OP_2
- * OP_CHECKMULTISIG OP_RETURN BSVDID <identityCode> <kind or document>`, with
- * `m` of 2 on issuance and funding and 1 on a document. A revocation output is
- * `OP_FALSE OP_RETURN BSVDID <identityCode> OP_3`. Tolerant of the threshold,
- * because both are valid to read; intolerant of anything else.
+ * An SDK script built from chunks has separate pushes. A deserialised script
+ * holds the remaining bytes on OP_RETURN, so parse those bytes as pushes too.
  */
+function markedPayload(chunks: ScriptChunk[], index: number) {
+  const head = chunks[index]
+  if (head?.op !== OP.OP_RETURN) return null
+  if (head.data != null && chunks.length !== index + 1) return null
+  const parts = head.data == null ? chunks.slice(index + 1) : LockingScript.fromBinary(head.data).chunks
+  const [marker, identity, third] = parts
+  if (!marker || !identity || !third || !parts.every(minimalPush)) return null
+  if (readText(marker) !== MARKER) return null
+  const identityCode = readText(identity)
+  if (identityCode == null) return null
+  if (third.op !== KIND_OPCODE.issuance && parts.length !== 3) return null
+  return { identityCode, third }
+}
+
+/** Check the encoding round trip because the SDK reduces x modulo the field prime. */
+export function isCompressedKey(hex: string): boolean {
+  if (!/^0[23][0-9a-f]{64}$/.test(hex)) return false
+  try {
+    return PublicKey.fromString(hex).toString() === hex
+  } catch {
+    return false
+  }
+}
+
+function readKey(chunk: ScriptChunk | undefined): string | null {
+  if (chunk?.data?.length !== 33 || !minimalPush(chunk)) return null
+  const key = Utils.toHex(chunk.data)
+  return isCompressedKey(key) ? key : null
+}
+
+/** Parse the four section 3 script forms, retaining non-JSON text for a precise resolution error. */
 export function readDidOutput(script: LockingScript): DidOutput | null {
   const c = script.chunks
-  if (c.length >= 2 && c[0]?.op === OP.OP_0 && c[1]?.op === OP.OP_RETURN) {
+  if (c[0]?.op === OP.OP_0) {
     const payload = markedPayload(c, 1)
-    if (payload == null) return null
-    if (payload.third?.op !== KIND_OPCODE.revocation || payload.third.data != null) return null
+    if (payload?.third.op !== KIND_OPCODE.revocation) return null
     return { kind: 'revocation', identityCode: payload.identityCode }
   }
 
-  if (c.length < 6) return null
   if (c[0]?.op !== OP.OP_1 && c[0]?.op !== OP.OP_2) return null
   if (c[3]?.op !== OP.OP_2 || c[4]?.op !== OP.OP_CHECKMULTISIG) return null
-  const subject = c[1]?.data
-  const controller = c[2]?.data
-  if (subject?.length !== 33 || controller?.length !== 33) return null
-
   const payload = markedPayload(c, 5)
   if (payload == null) return null
-  const keys = { subjectKey: Utils.toHex(subject), controllerKey: Utils.toHex(controller), identityCode: payload.identityCode }
-  const third = payload.third
-  if (third == null) return null
-  if (third.data != null && third.data.length > 0) {
-    // A document output. Returned unparsed when it is not JSON rather than
-    // refused: the method fixes no schema, so a document we cannot read is
-    // still an output we can identify.
-    const documentText = Utils.toUTF8(third.data)
-    let document: unknown = documentText
-    try {
-      document = JSON.parse(documentText)
-    } catch {
-      /* left as text */
-    }
-    return { kind: 'document', ...keys, document, documentText }
+  const subjectKey = readKey(c[1])
+  const controllerKey = readKey(c[2])
+  if (subjectKey == null || controllerKey == null) return null
+  const keys = { subjectKey, controllerKey, identityCode: payload.identityCode }
+  const { third } = payload
+  if (c[0].op === OP.OP_2) {
+    if (third.op === KIND_OPCODE.issuance) return { kind: 'issuance', ...keys }
+    if (third.op === KIND_OPCODE.funding) return { kind: 'funding', ...keys }
+    return null
   }
-  if (third.op === KIND_OPCODE.issuance) return { kind: 'issuance', ...keys }
-  if (third.op === KIND_OPCODE.funding) return { kind: 'funding', ...keys }
-  return null
+  const documentText = readText(third)
+  if (documentText == null) return null
+  let document: unknown
+  try {
+    document = JSON.parse(documentText)
+  } catch {
+    document = documentText
+  }
+  return { kind: 'document', ...keys, document, documentText }
 }
 
 const METHOD_SPECIFIC_ID = /^[0-9a-f]{64}$/
@@ -180,9 +161,9 @@ export function parseDid(didUrl: string): ParsedDid {
   const [, method, rest] = match
   if (method !== 'bsv') return { error: 'methodNotSupported' }
   if (!METHOD_SPECIFIC_ID.test(rest!)) return { error: 'invalidDid' }
-  const query: Record<string, string> = {}
-  for (const [k, v] of new URLSearchParams(queryParts.join('?'))) query[k] = v
-  return { txid: rest!, query }
+  const query = new URLSearchParams(queryParts.join('?'))
+  if (query.getAll('versionId').length > 1) return { error: 'invalidDid' }
+  return { txid: rest!, query: Object.fromEntries(query) }
 }
 
 /** A secp256k1 public key as the JWK the documents carry: unpadded base64url of x and y. */
@@ -195,13 +176,28 @@ export function jwkFor(key: PublicKey | string): { kty: 'EC'; crv: 'secp256k1'; 
 }
 
 /** The compressed key a document's JWK names, `jwkFor` inverted. */
-export function keyFromJwk(jwk: { x: string; y: string }): string {
-  const y = Buffer.from(jwk.y, 'base64url')
-  const x = Buffer.from(jwk.x, 'base64url')
-  return Utils.toHex([y[y.length - 1]! % 2 === 0 ? 0x02 : 0x03, ...x])
+export function keyFromJwk(jwk: { x: string; y: string; kty?: string; crv?: string }): string {
+  if (('kty' in jwk && jwk.kty !== 'EC') || ('crv' in jwk && jwk.crv !== 'secp256k1')) throw new Error('expected an EC secp256k1 key')
+  const coordinate = (s: string) => {
+    if (typeof s !== 'string' || s.length !== 43) throw new Error('expected a 32-byte JWK coordinate')
+    const bytes = Buffer.from(s, 'base64url')
+    if (bytes.length !== 32 || bytes.toString('base64url') !== s) throw new Error('expected unpadded base64url')
+    return bytes
+  }
+  const point = [0x04, ...coordinate(jwk.x), ...coordinate(jwk.y)]
+  const key = PublicKey.fromDER(point)
+  if (key.encode(false, 'hex') !== Utils.toHex(point)) throw new Error('expected a canonical secp256k1 point')
+  return key.toString()
 }
 
 export const SPEND_SCOPE = TransactionSignature.SIGHASH_ALL | TransactionSignature.SIGHASH_FORKID
+
+interface Spend {
+  tx: Transaction
+  inputIndex: number
+  lockedScript: LockingScript
+  lockedSatoshis: number
+}
 
 /**
  * The digest a did:bsv output's spend is signed over.
@@ -212,7 +208,7 @@ export const SPEND_SCOPE = TransactionSignature.SIGHASH_ALL | TransactionSignatu
  * SHA-256 of the BIP143 preimage, because the SDK's `PrivateKey.sign` and
  * `PublicKey.verify` apply the second hash themselves.
  */
-export function spendDigest(args: { tx: Transaction; inputIndex: number; lockedScript: LockingScript; lockedSatoshis: number }): number[] {
+export function spendDigest(args: Spend): number[] {
   const { tx, inputIndex } = args
   const input = tx.inputs[inputIndex]
   if (input == null) throw new Error(`no input at ${inputIndex} to sign`)
@@ -234,4 +230,39 @@ export function spendDigest(args: { tx: Transaction; inputIndex: number; lockedS
   })
   const bytes = typeof preimage === 'string' ? Utils.toArray(preimage, 'hex') : preimage
   return Hash.sha256(bytes)
+}
+
+/**
+ * Verify the method signatures and return the signing keys in script order.
+ * The caller establishes that the supplied output is the input's outpoint.
+ * This checks section 3.5 independently of the transaction's inclusion proof.
+ */
+export function verifyDidSpend(args: Spend): string[] | null {
+  const chunks = args.tx.inputs[args.inputIndex]?.unlockingScript?.chunks
+  if (chunks?.[0]?.op !== OP.OP_0 || !minimalPush(chunks[0])) return null
+  if (!Number.isSafeInteger(args.lockedSatoshis) || args.lockedSatoshis < 0) return null
+  const locked = readDidOutput(args.lockedScript)
+  if (locked == null || locked.kind === 'revocation') return null
+  const single = locked.kind === 'document'
+  if (chunks.length !== (single ? 2 : 3)) return null
+  const keys = [locked.subjectKey, locked.controllerKey]
+  try {
+    const digest = spendDigest(args)
+    const signers: string[] = []
+    for (const [i, chunk] of chunks.slice(1).entries()) {
+      const bytes = chunk.data
+      if (!bytes || bytes.length > 73 || bytes.at(-1) !== SPEND_SCOPE || !minimalPush(chunk)) return null
+      const der = bytes.slice(0, -1)
+      const signature = Signature.fromDER(der)
+      if (signature.toDER('hex') !== Utils.toHex(der)) return null
+      const candidates = single ? keys : [keys[i]!]
+      const signer = candidates.find((key) => PublicKey.fromString(key).verify(digest, signature))
+      if (signer == null) return null
+      signers.push(signer)
+    }
+    return signers
+  } catch {
+    // No valid digest or DER signature could be read.
+    return null
+  }
 }

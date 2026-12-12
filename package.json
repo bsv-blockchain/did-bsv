@@ -1,6 +1,6 @@
 {
   "name": "@bsv/did-bsv",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "did:bsv method specification, mainnet vectors and reference resolver",
   "license": "Apache-2.0",
   "type": "module",
@@ -16,7 +16,11 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.check.json",
     "test": "vitest run",
+    "example": "tsx scripts/example.ts",
+    "check:resolver": "tsx scripts/check-resolver.ts",
+    "check:dif": "tsx scripts/check-dif.ts",
     "start": "node dist/main.js"
   },
   "dependencies": {

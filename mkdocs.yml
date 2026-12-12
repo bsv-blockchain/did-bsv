@@ -16,6 +16,8 @@ nav:
   - Specification: spec/did-bsv.md
   - Mainnet vectors: vectors/README.md
   - Guides:
+      - Compatibility and upgrades: docs/compatibility.md
+      - DIF Universal Resolver: docs/dif.md
       - Issue and manage a DID: docs/producing.md
       - Verify a DID by hand: docs/verify-by-hand.md
       - Run your own resolver: docs/self-hosting.md

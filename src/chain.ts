@@ -23,7 +23,15 @@ export interface ChainTransaction {
  * throws `ChainUnavailable` so the caller can say so rather than guess.
  */
 export interface ChainBackend {
-  /** The transaction, or null when the backend has never seen it. */
+  /** Network served by this backend, when known. */
+  readonly network?: string
+  /** Scope transient evidence and cancellation to one resolution, when supported. */
+  forRequest?(signal?: AbortSignal): ChainBackend
+  /**
+   * Return null only for an unknown transaction. For confirmed transactions,
+   * bind the block hash and time to the same header used by the chain tracker
+   * at this height. Report conflicting or missing evidence as ChainUnavailable.
+   */
   getTransaction(txid: string): Promise<ChainTransaction | null>
   /** The txid spending this output, or null when it is unspent or unspendable. */
   getSpend(txid: string, vout: number): Promise<string | null>

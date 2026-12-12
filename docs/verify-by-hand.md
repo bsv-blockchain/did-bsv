@@ -10,7 +10,7 @@ Take `did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2`.
 https://whatsonchain.com/tx/665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2
 ```
 
-Look at output 0, worth 300 satoshis. Its script, shown decoded, reads `OP_2 <key> <key> OP_2 OP_CHECKMULTISIG OP_RETURN 425356444944 ...`. The two 33-byte pushes are the subject key, beginning `03cd352b`, and the controller key, beginning `03786991`. They differ, so this DID has two parties. After `OP_RETURN` come three pushes: `BSVDID`, the identity code `bsva`, and the single opcode `OP_1`, which marks this as an issuance. That is the whole of what creates a DID: the identifier exists because this transaction was mined, in the block whose time becomes the DID's `created`.
+Look at output 0, worth 300 satoshis. Its script, shown decoded, reads `OP_2 <key> <key> OP_2 OP_CHECKMULTISIG OP_RETURN 425356444944 ...`. The two 33-byte pushes are the subject key, beginning `03cd352b`, and the controller key, beginning `03786991`. The keys differ. One custodian could still hold both. After `OP_RETURN` come three pushes: `BSVDID`, the identity code `bsva`, and the single opcode `OP_1`, which marks this as an issuance. That is the whole of what creates a DID: the identifier exists because this transaction was mined, in the block whose time becomes the DID's `created`.
 
 ## 2. Follow the spend of output 0
 
@@ -30,7 +30,7 @@ Output 0 of the first document is spent as well:
 https://whatsonchain.com/tx/60673adfced71cdfbc5e65ff26d3766c9d90c9dc26e6d1f025305067841df183
 ```
 
-This one carries one signature, which is all a one-of-two document output needs, and its output 0 is `OP_2 <key> <key> OP_2 OP_CHECKMULTISIG OP_RETURN BSVDID bsva OP_2`: two of two again, with the kind marker `OP_2`. It is a funding transaction. It changes nothing about the DID; its job is to make the next step need both keys. Follow its output 0:
+This one carries one signature, which is all a one-of-two document output needs, and its output 0 is `OP_2 <key> <key> OP_2 OP_CHECKMULTISIG OP_RETURN BSVDID bsva OP_2`: two of two again, with the kind marker `OP_2`. It is a funding transaction. The document remains current while funding is pending. The new output requires both signatures, so neither holder can revoke alone during that interval. Follow its output 0:
 
 ```
 https://whatsonchain.com/tx/183f571640b3a4bf90570c8476fbaacf78cc471f6cd96872e72f5b701b850f75
@@ -46,8 +46,10 @@ Had output 0 of the current document been spent by a transaction with a zero-val
 
 ## 5. Check the key
 
-The current document's `verificationMethod` carries a JWK with `x` and `y` in base64url. Decode them, prefix `02` if the last byte of `y` is even and `03` if odd, and you have the compressed key that sits first in the current output script: `02a34e24...`. The key in the document and the key that controls the chain are the same bytes, which is what binds the document to the chain.
+The current document's `verificationMethod` carries a JWK with `x` and `y` in base64url. Decode each to exactly 32 bytes, check the point lies on secp256k1 and prefix the bytes of `x` with `02` if the last byte of `y` is even or `03` if odd. This gives the compressed key that sits first in the current output script: `02a34e24...`. The key in the document and the key that controls the chain are the same bytes, which is what binds the document to the chain.
 
 ## 6. What the resolver adds
 
-Everything above you did with an explorer. A resolver does the same walk and, in addition, checks each transaction's merkle path against block headers it obtained separately, so it is not trusting the explorer about inclusion. It still relies on the explorer, or some other index, to tell it whether an output is spent; the [specification](../spec/did-bsv.md) section 6 explains that boundary. The vectors in [`vectors/`](../vectors/README.md) hold these transactions with their merkle paths, so a conforming resolver can be checked without the network at all.
+An explorer displays the transactions. A resolver also verifies the link to each previous output, signature scope and order, key changes, document profile and merkle paths. The default backend uses WhatsOnChain for transactions, headers and spends. A proof against a header from the same operator still relies on that operator. To check independently, compare with a separately validated header chain and another spend index. An inclusion proof cannot show that a later spend is absent.
+
+The [mainnet vectors](../vectors/README.md) let you inspect the original transaction bytes and their proofs offline. They record the chain as it was observed. Before acting on a key, resolve again and check the current status. A historical response can carry `deactivated: true` with HTTP 200.

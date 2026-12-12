@@ -20,4 +20,4 @@ A problem with a DID's content, such as personal data in a document, is not a vu
 
 ## Supported versions
 
-The current `main` branch and the latest tagged release. The hosted instance always runs `main`.
+The current `main` branch and the latest tagged release. Check the root page of the hosted instance for its running version.

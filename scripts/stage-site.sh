@@ -10,4 +10,4 @@ cp README.md .site-src/
 cp CONTRIBUTING.md SECURITY.md CHANGELOG.md LICENSE .site-src/
 cp spec/did-bsv.md .site-src/spec/
 cp docs/*.md .site-src/docs/
-cp vectors/README.md .site-src/vectors/
+cp vectors/README.md vectors/*.json .site-src/vectors/

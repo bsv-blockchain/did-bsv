@@ -1,5 +1,5 @@
 import { Transaction, type ChainTracker } from '@bsv/sdk'
-import type { BlockRef, ChainBackend, ChainTransaction } from '../chain.js'
+import { ChainUnavailable, type BlockRef, type ChainBackend, type ChainTransaction } from '../chain.js'
 
 /** One recorded transaction, in the shape `vectors/*.json` uses. */
 export interface FixtureTransaction {
@@ -50,7 +50,13 @@ export class FixtureBackend implements ChainBackend {
   }
 
   async getSpend(txid: string, vout: number): Promise<string | null> {
-    return this.spends.get(`${txid}:${vout}`) ?? null
+    // Only output 0 is recorded. A missing field on a recorded transaction
+    // cannot serve as evidence that the DID is still active.
+    const key = `${txid}:${vout}`
+    if (!this.spends.has(key)) return null
+    const spentBy = this.spends.get(key)
+    if (spentBy === undefined) throw new ChainUnavailable('Missing fixture spend evidence')
+    return spentBy
   }
 
   chainTracker(): ChainTracker {

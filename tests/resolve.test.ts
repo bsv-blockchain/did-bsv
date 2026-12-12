@@ -7,7 +7,7 @@ import { documentFor, documentScript, fundingScript, issuanceScript, p2pkhScript
 import { loadVectors } from './helpers/vectors.js'
 
 /** Strip the fields that legitimately vary between runs before comparing. */
-function stable(result: Record<string, unknown>): Record<string, unknown> {
+function stable(result: object): Record<string, unknown> {
   const copy = JSON.parse(JSON.stringify(result)) as Record<string, any>
   delete copy.didResolutionMetadata?.blockHeight
   delete copy.didDocumentMetadata?.method?.block?.confirmations
@@ -114,7 +114,7 @@ describe('resolve: synthetic chains', () => {
     backend.add(doc2, 103, 1003)
     const got = await resolve(did, backend)
     expect(got.status).toBe(200)
-    expect(got.result.didDocument).toEqual({ '@context': 'https://www.w3.org/ns/did/v1', id: did, v: 2 })
+    expect(got.result.didDocument).toEqual(JSON.parse(documentFor(did, { v: 2 })))
     expect(got.result.didDocumentMetadata.versionId).toBe(doc2.id('hex'))
     expect(got.result.didDocumentMetadata.created).toBe('1970-01-01T00:16:40Z')
     expect(got.result.didDocumentMetadata.updated).toBe('1970-01-01T00:16:43Z')
@@ -124,13 +124,13 @@ describe('resolve: synthetic chains', () => {
     const { backend, did, doc1, doc2 } = fundedUpdate()
     const byOption = await resolve(did, backend, { versionId: doc1.id('hex') })
     expect(byOption.status).toBe(200)
-    expect(byOption.result.didDocument).toEqual({ '@context': 'https://www.w3.org/ns/did/v1', id: did, v: 1 })
+    expect(byOption.result.didDocument).toEqual(JSON.parse(documentFor(did, { v: 1 })))
     expect(byOption.result.didDocumentMetadata.versionId).toBe(doc1.id('hex'))
     expect(byOption.result.didDocumentMetadata.method?.transaction_id).toBe(doc1.id('hex'))
     expect(byOption.result.didDocumentMetadata.updated).toBeUndefined()
     const byQuery = await resolve(`${did}?versionId=${doc2.id('hex')}`, backend)
     expect(byQuery.result.didDocumentMetadata.versionId).toBe(doc2.id('hex'))
-    expect(byQuery.result.didDocument).toEqual({ '@context': 'https://www.w3.org/ns/did/v1', id: did, v: 2 })
+    expect(byQuery.result.didDocument).toEqual(JSON.parse(documentFor(did, { v: 2 })))
   })
 
   it('reports invalidDidData with reason directUpdate when a document spends a document output', async () => {
@@ -289,7 +289,7 @@ describe('resolve: synthetic chains', () => {
     const got = await resolve(did, backend)
     expect(got.status).toBe(410)
     // The last document travels with the deactivated result.
-    expect(got.result.didDocument).toEqual({ '@context': 'https://www.w3.org/ns/did/v1', id: did })
+    expect(got.result.didDocument).toEqual(JSON.parse(documentFor(did)))
     expect(got.result.didResolutionMetadata.error).toBe('deactivated')
     expect(got.result.didDocumentMetadata).toMatchObject({
       deactivated: true,

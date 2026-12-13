@@ -11,8 +11,8 @@ Run the commands from the repository root at the revision you intend to deploy. 
 The Dockerfile pins the base image by digest, installs locked dependencies and runs the service as an unprivileged user. Publish the port on loopback for a local trial.
 
 ```sh
-docker build -t did-bsv:0.2.1-local .
-docker run --rm -p 127.0.0.1:8080:8080 --env WOC_API_KEY did-bsv:0.2.1-local
+docker build -t did-bsv:0.2.2-local .
+docker run --rm -p 127.0.0.1:8080:8080 --env WOC_API_KEY did-bsv:0.2.2-local
 ```
 
 The `--env` flag passes the key from your shell environment if set. You can omit the flag for anonymous access. Shared rate limits can interrupt resolution.
@@ -89,6 +89,7 @@ Library callers can adjust `ResolveOptions.timeoutMs` and `WhatsOnChainOptions.m
 
 ## Operate in production
 
+- **Browser access.** From version 0.2.2, any origin can read public identifier, method and property responses without credentials. The resolver answers CORS preflight requests locally. Forward `OPTIONS` and the CORS headers through your proxy. For a private deployment, enforce access controls and restrict origins at the proxy. The homepage and `/health` have no cross-origin read permission.
 - **Protect the endpoint.** Terminate TLS at a trusted proxy, limit request rates and bound concurrency. Allow time for the resolver to return a controlled error before the proxy times out.
 - **Protect lookup privacy.** The resolver logs route category, status and duration. Configure the proxy and monitoring tools to exclude identifiers, request bodies and credentials.
 - **Keep results fresh.** Honour `Cache-Control: no-store` because deactivation can affect even a fixed `versionId`.

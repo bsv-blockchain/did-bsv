@@ -2,7 +2,7 @@ import http from 'node:http'
 import { ChainUnavailable, type ChainBackend } from './chain.js'
 import { resolve } from './resolve.js'
 import { parseDid } from './script.js'
-import { VERSION } from './index.js'
+import { resolverPage } from './landing.js'
 import type { DidResolutionResult, Resolution, ResolutionStatus } from './types.js'
 
 const DID_CONTENT_TYPE = 'application/did+ld+json'
@@ -10,45 +10,16 @@ const RESULT_TYPE = 'application/did-resolution'
 const JSON_CONTENT_TYPE = 'application/json'
 const HTML_CONTENT_TYPE = 'text/html; charset=utf-8'
 const IDENTIFIERS = '/1.0/identifiers/'
-const DOCS_URL = 'https://bsvblockchain.com/docs/did/'
-const EXAMPLE_DID = 'did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2'
-
-/**
- * The root page, for a person who opens the service in a browser. Everything
- * a client needs is on the three paths below; this page only points at them
- * and at the method's documentation.
- */
-const LANDING = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>did:bsv resolver</title>
-<style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; color: #222; background: #fff; }
-  code { font-size: 0.95em; }
-  @media (prefers-color-scheme: dark) { body { color: #ddd; background: #111; } a { color: #8ab4f8; } }
-</style>
-</head>
-<body>
-<h1>did:bsv resolver</h1>
-<p>This service resolves <code>did:bsv</code> identifiers, which live as chains of transactions on the BSV blockchain. It implements section 7 of the <a href="${DOCS_URL}">did:bsv method specification</a>; the <a href="${DOCS_URL}overview/">method documentation</a> explains the method, how to verify an identifier by hand and how to run a resolver of your own.</p>
-<h2>Endpoints</h2>
-<ul>
-<li><code>GET /1.0/identifiers/{did}</code>, for example <a href="/1.0/identifiers/${EXAMPLE_DID}">${EXAMPLE_DID}</a></li>
-<li><code>GET /1.0/methods</code> and <code>GET /1.0/properties</code>, for universal resolver routing</li>
-<li><code>GET /health</code>, the chain height the service currently sees</li>
-</ul>
-<p>Reference resolver version ${VERSION}.</p>
-</body>
-</html>
-`
 
 type Reply = {
   status: number
-  contentType: string
+  contentType: string | null
   body: unknown
   optionError?: 'FEATURE_NOT_SUPPORTED' | 'INVALID_OPTIONS'
+}
+
+function isPublicApi(path: string): boolean {
+  return path.startsWith(IDENTIFIERS) || path === '/1.0/methods' || path === '/1.0/properties'
 }
 
 const failure = (status: ResolutionStatus, error: DidResolutionResult['didResolutionMetadata']['error']): Reply => ({
@@ -102,13 +73,22 @@ export function createServer(backend: ChainBackend): http.Server {
       reply = negotiate(failure(500, 'internalError'))
       payload = JSON.stringify(reply.body)
     }
+    const api = url !== null && isPublicApi(url.pathname)
     res.writeHead(reply.status, {
-      'content-type': reply.contentType,
-      'content-length': Buffer.byteLength(payload),
+      ...(reply.contentType ? { 'content-type': reply.contentType, 'content-length': Buffer.byteLength(payload) } : {}),
       'cache-control': 'no-store',
       ...(backend.network ? { 'x-did-bsv-network': backend.network } : {}),
       ...(url?.pathname.startsWith(IDENTIFIERS) ? { vary: 'Accept, X-DID-BSV-Profile' } : {}),
-      ...(reply.status === 405 ? { allow: 'GET, HEAD' } : {}),
+      ...(reply.status === 405 || reply.status === 204 ? { allow: api ? 'GET, HEAD, OPTIONS' : 'GET, HEAD' } : {}),
+      // Public reads use the same policy for every origin, including error responses.
+      ...(api && (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') ? {
+        'access-control-allow-origin': '*',
+        'access-control-expose-headers': 'X-DID-BSV-Network',
+      } : {}),
+      ...(reply.status === 204 ? {
+        'access-control-allow-methods': 'GET, HEAD',
+        'access-control-allow-headers': 'Accept, X-DID-BSV-Profile',
+      } : {}),
     })
     res.end(payload)
     const routeName = url?.pathname.startsWith(IDENTIFIERS) ? 'resolve' : url?.pathname === '/health' ? 'health' : 'other'
@@ -117,10 +97,11 @@ export function createServer(backend: ChainBackend): http.Server {
 }
 
 async function route(method: string, url: URL, backend: ChainBackend, lookup: (did: string) => Promise<Resolution>): Promise<Reply> {
-  if (method !== 'GET' && method !== 'HEAD') return { status: 405, contentType: JSON_CONTENT_TYPE, body: { error: 'methodNotAllowed' } }
   const path = url.pathname
+  if (method === 'OPTIONS' && isPublicApi(path)) return { status: 204, contentType: null, body: '' }
+  if (method !== 'GET' && method !== 'HEAD') return { status: 405, contentType: JSON_CONTENT_TYPE, body: { error: 'methodNotAllowed' } }
 
-  if (path === '/' || path === '') return { status: 200, contentType: HTML_CONTENT_TYPE, body: LANDING }
+  if (path === '/' || path === '') return { status: 200, contentType: HTML_CONTENT_TYPE, body: resolverPage(backend.network) }
   if (path === '/health') {
     try {
       return { status: 200, contentType: JSON_CONTENT_TYPE, body: { ok: true, height: await (backend.forRequest?.(AbortSignal.timeout(15_000)) ?? backend).currentHeight() } }

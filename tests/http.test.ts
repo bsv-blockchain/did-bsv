@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ChainUnavailable, type ChainBackend } from '../src/chain.js'
 import { FixtureBackend } from '../src/chain/fixture.js'
 import { createServer } from '../src/http.js'
+import { VERSION } from '../src/index.js'
 import { loadVectors, type Vector } from './helpers/vectors.js'
 
 async function listen(backend: ChainBackend): Promise<{ base: string; close: () => Promise<void> }> {
@@ -24,7 +25,7 @@ describe('resolver HTTP service', () => {
   beforeAll(async () => {
     vectors = await loadVectors()
     byName = Object.fromEntries(vectors.map((v) => [v.name, v]))
-    ;({ base, close } = await listen(new FixtureBackend(vectors)))
+    ;({ base, close } = await listen(Object.assign(new FixtureBackend(vectors), { network: 'main' })))
   })
   afterAll(() => close())
 
@@ -94,6 +95,72 @@ describe('resolver HTTP service', () => {
     expect(await res.json()).toMatchObject({ ok: true, height: expect.any(Number) })
   })
 
+  describe('browser access', () => {
+    const origin = 'https://wallet.example'
+
+    it('exposes the network on public reads, including negotiation and errors', async () => {
+      const did = byName['mainnet-updated']!.did
+      const headers = { origin, accept: 'application/did-resolution', 'x-did-bsv-profile': 'dif' }
+      const result = await fetch(`${base}/1.0/identifiers/${did}`, { headers })
+      expect(result.status).toBe(200)
+      expect(result.headers.get('vary')).toBe('Accept, X-DID-BSV-Profile')
+      expect(result.headers.get('content-type')).toContain('application/did-resolution')
+      const error = await fetch(`${base}/1.0/identifiers/did:bsv:bad`, { headers: { origin } })
+      expect(error.status).toBe(400)
+      const methods = await fetch(`${base}/1.0/methods`, { headers: { origin } })
+      const properties = await fetch(`${base}/1.0/properties`, { method: 'HEAD', headers: { origin } })
+      for (const res of [result, error, methods, properties]) {
+        expect(res.headers.get('access-control-allow-origin')).toBe('*')
+        expect(res.headers.get('access-control-expose-headers')).toBe('X-DID-BSV-Network')
+        expect(res.headers.get('x-did-bsv-network')).toBe('main')
+        expect(res.headers.has('access-control-allow-credentials')).toBe(false)
+        expect(res.headers.get('cache-control')).toBe('no-store')
+      }
+    })
+
+    it('answers preflight without a lookup or reflecting arbitrary request headers', async () => {
+      let lookups = 0
+      const backend = new FixtureBackend([])
+      backend.getTransaction = async () => { lookups++; return null }
+      const server = await listen(backend)
+      try {
+        const headers = {
+          origin,
+          'access-control-request-method': 'GET',
+          'access-control-request-headers': 'x-did-bsv-profile, authorization',
+        }
+        for (const path of [`identifiers/${byName['mainnet-updated']!.did}`, 'methods', 'properties']) {
+          const res = await fetch(`${server.base}/1.0/${path}`, { method: 'OPTIONS', headers })
+          expect(res.status).toBe(204)
+          expect(await res.text()).toBe('')
+          expect(res.headers.has('content-length')).toBe(false)
+          expect(res.headers.get('access-control-allow-origin')).toBe('*')
+          expect(res.headers.get('access-control-allow-methods')).toBe('GET, HEAD')
+          expect(res.headers.get('access-control-allow-headers')).toBe('Accept, X-DID-BSV-Profile')
+          expect(res.headers.has('access-control-allow-credentials')).toBe(false)
+        }
+        expect(lookups).toBe(0)
+      } finally {
+        await server.close()
+      }
+    })
+
+    it('keeps writes, non-API and unknown routes outside CORS', async () => {
+      const post = await fetch(`${base}/1.0/methods`, { method: 'POST', headers: { origin } })
+      expect(post.status).toBe(405)
+      expect(post.headers.get('allow')).toBe('GET, HEAD, OPTIONS')
+      expect(post.headers.has('access-control-allow-origin')).toBe(false)
+      for (const path of ['/', '/health', '/1.0/other']) {
+        const res = await fetch(base + path, { headers: { origin } })
+        expect(res.headers.has('access-control-allow-origin')).toBe(false)
+        const options = await fetch(base + path, { method: 'OPTIONS', headers: { origin } })
+        expect(options.status).toBe(405)
+        expect(options.headers.get('allow')).toBe('GET, HEAD')
+        expect(options.headers.has('access-control-allow-origin')).toBe(false)
+      }
+    })
+  })
+
   it('answers 400 to a malformed request target and keeps serving', async () => {
     const { port } = new URL(base)
     const raw = await new Promise<string>((resolveRaw, reject) => {
@@ -109,16 +176,44 @@ describe('resolver HTTP service', () => {
     expect((await fetch(`${base}/health`)).status).toBe(200)
   })
 
-  it('serves a landing page at the root that points at the endpoints and the documentation', async () => {
-    const res = await fetch(`${base}/`)
+  it('links to current and historical examples, API routes and documentation on mainnet', async () => {
+    const res = await fetch(`${base}/?from=untrusted-input`)
     expect(res.status).toBe(200)
     expect(res.headers.get('content-type')).toBe('text/html; charset=utf-8')
     const html = await res.text()
     expect(html).toContain('<title>did:bsv resolver</title>')
-    expect(html).toContain('/1.0/identifiers/did:bsv:')
-    expect(html).toContain('href="https://bsvblockchain.com/docs/did/">did:bsv method specification</a>')
-    expect(html).toContain('href="https://bsvblockchain.com/docs/did/overview/">method documentation</a>')
+    expect(html).toContain('Mainnet')
+    expect(html).toContain(`v${VERSION}`)
+    expect(html).not.toContain('untrusted-input')
+    const v = byName['mainnet-updated']!
+    const lookup = `/1.0/identifiers/${v.did}`
+    for (const path of [lookup, `${lookup}?versionId=${v.chain[1]!.txid}`, '/health', '/1.0/methods', '/1.0/properties']) {
+      expect(html).toContain(`href="${path}"`)
+      expect((await fetch(base + path)).status).toBe(200)
+    }
+    for (const path of ['', 'overview/', 'guides/self-hosting/']) {
+      expect(html).toContain(`href="https://bsvblockchain.com/docs/did/${path}"`)
+    }
+    expect(html).toContain('href="https://github.com/bsv-blockchain/did-bsv"')
+    expect(html).toContain('href="https://bsvblockchain.com/did"')
+    expect(html).not.toMatch(/<script[^>]+src=|<link[^>]+stylesheet/)
+    const head = await fetch(base, { method: 'HEAD' })
+    expect(head.headers.get('content-length')).toBe(String(Buffer.byteLength(html)))
+    expect(await head.text()).toBe('')
   })
+
+  it.each([['test', 'Testnet'], ['stn', 'STN'], ['<custom>', 'Network unspecified']] as const)(
+    'keeps the mainnet example off the %s homepage', async (network, label) => {
+      const server = await listen(Object.assign(new FixtureBackend([]), { network }))
+      try {
+        const html = await (await fetch(server.base)).text()
+        expect(html).toContain(label)
+        expect(html).not.toContain('<custom>')
+        expect(html).not.toContain(byName['mainnet-updated']!.did)
+        expect(html).toContain('href="/1.0/methods"')
+      } finally { await server.close() }
+    },
+  )
 
   it('returns 404 for an unknown path and 405 for a non-GET', async () => {
     expect((await fetch(`${base}/nope`)).status).toBe(404)

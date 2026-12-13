@@ -4,10 +4,10 @@ Specification versions are declared in the header of `spec/did-bsv.md`. Resolver
 
 ## Unreleased
 
-### Resolver 0.2.1
+### Resolver 0.2.2
 
-- Restores resolution of documents whose inline JSON-LD contexts use a URN to name a public term such as `privateKeyJwk`. Resolver 0.2.0 could reject these documents with `invalidDocument`. The [compatibility guide](docs/compatibility.md) describes the accepted form.
-- Keeps producer checks, signature requirements and the results of all three recorded mainnet histories unchanged.
+- Adds network and version details, a copyable request and links to current and historical mainnet examples on the resolver homepage.
+- Allows [browser clients](docs/hosted-resolver.md#resolve-from-a-browser) to read public resolver results and the network header across origins without credentials. Preflight requests do not query the chain.
 
 ### Specification 1.0, revised release candidate
 
@@ -15,6 +15,11 @@ Specification versions are declared in the header of `spec/did-bsv.md`. Resolver
 - Specifies how incomplete source data, invalid transactions, requests for unsupported time selection and negotiated responses are handled. Expands security, privacy and interoperability guidance.
 - Separates the signatures needed to spend each output from the lock created for its successor. Explains how document selection and current status interact across [HTTP profiles](spec/did-bsv.md#74-optional-response-profiles).
 - Retains the same issuance identifiers, transaction model and three recorded mainnet results. See [compatibility and upgrades](docs/compatibility.md) for stricter validation and migration checks.
+
+## Resolver 0.2.1 (deployed 2026-12-12)
+
+- Restores resolution of documents whose inline JSON-LD contexts use a URN to name a public term such as `privateKeyJwk`. Resolver 0.2.0 could reject these documents with `invalidDocument`. The [compatibility guide](docs/compatibility.md) describes the accepted form.
+- Keeps producer checks, signature requirements and the results of all three recorded mainnet histories unchanged.
 
 ## Resolver 0.2.0 (deployed 2026-12-12)
 

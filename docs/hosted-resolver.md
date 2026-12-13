@@ -1,6 +1,6 @@
 # Use the hosted resolver
 
-Use [did.bsvblockchain.com](https://did.bsvblockchain.com/) as the base URL for the BSV Association's mainnet resolver. The root page shows the running version.
+Use [did.bsvblockchain.com](https://did.bsvblockchain.com/) as the base URL for the BSV Association's mainnet resolver. The root page shows the running version, network and example requests.
 
 **You can change resolvers without changing your DID.** A compatible mainnet resolver reads the same public transaction history. There is no transfer transaction, reissue or key exchange. You can also [run your own resolver](self-hosting.md).
 
@@ -30,6 +30,26 @@ The default response contains the document in `didDocument`, its version and cur
 A `versionId` is the transaction ID of a published document. The issuance, funding and revocation IDs cannot select a document. A successful historical lookup can help verify an earlier signature. For new authentication, resolve the current DID and check that it is active and authorises the key.
 
 These examples use the [default HTTP interface](../spec/did-bsv.md#7-resolver-http-interface). With `Accept: application/did-resolution`, both deactivated lookups return 410 and a null document. The [DIF driver profile](dif.md) retains the selected document on 410.
+
+## Resolve from a browser
+
+From version 0.2.2, the reference resolver allows cross-origin `GET` and `HEAD` requests to `/1.0/identifiers/{did}`, `/1.0/methods` and `/1.0/properties` without credentials. A lookup discloses the DID and any version selector to the resolver. Use a trusted service and avoid sending private identifiers.
+
+Try the public example in a browser console. Check the network before relying on a response.
+
+```js
+const did = 'did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2'
+const response = await fetch('https://did.bsvblockchain.com/1.0/identifiers/' + did, {
+  credentials: 'omit',
+  referrerPolicy: 'no-referrer',
+  headers: { Accept: 'application/did+ld+json' }
+})
+if (response.headers.get('X-DID-BSV-Network') !== 'main') throw new Error('Expected mainnet')
+const { didDocument, didDocumentMetadata, didResolutionMetadata } = await response.json()
+console.log(response.status, didResolutionMetadata.error, didDocumentMetadata.deactivated, didDocument?.id)
+```
+
+The browser can read error responses, including HTTP 410. A blocked request or network failure leaves the DID status unknown. The optional [DIF profile](dif.md) uses `X-DID-BSV-Profile`, which triggers an `OPTIONS` preflight.
 
 ## Handle pending changes and failures
 

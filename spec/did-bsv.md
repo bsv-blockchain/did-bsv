@@ -294,6 +294,8 @@ GET /1.0/identifiers/{did}
 GET /1.0/identifiers/{did}?versionId={document-txid}
 ```
 
+**Informative note.** The reference resolver also accepts `/{did}` as a short link to the same lookup. Support for this alias is optional. Clients that depend on the versioned interface should use `/1.0/identifiers/{did}`.
+
 The DID MAY be percent-encoded. Use a single `versionId` containing the document transaction ID in 64 lowercase hexadecimal digits. Repeated, conflicting or malformed selectors are invalid. The reference resolver rejects `versionTime` and ignores unknown parameters.
 
 For example, this request selects the first published document of the DID from section 1.

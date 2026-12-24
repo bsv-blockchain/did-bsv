@@ -47,6 +47,40 @@ describe('resolver HTTP service', () => {
     expect(encoded).toEqual(plain)
   })
 
+  it('serves short links through the same lookup as the versioned API', async () => {
+    const active = byName['mainnet-updated']!
+    const revoked = byName['mainnet-deactivated']!
+    for (const target of [
+      active.did,
+      encodeURIComponent(active.did) + '?versionId=' + active.chain[1]!.txid,
+      revoked.did,
+      'did:bsv:' + 'ab'.repeat(32),
+      active.did + '?versionId=invalid',
+    ]) {
+      const short = await fetch(base + '/' + target, { redirect: 'error' })
+      const api = await fetch(base + '/1.0/identifiers/' + target)
+      expect(short.status).toBe(api.status)
+      expect(await short.json()).toEqual(await api.json())
+      for (const header of ['content-type', 'cache-control', 'x-did-bsv-network', 'vary', 'access-control-allow-origin']) {
+        expect(short.headers.get(header)).toBe(api.headers.get(header))
+      }
+    }
+  })
+
+  it('limits the alias to a single BSV DID and retains the read-only API methods', async () => {
+    const did = byName['mainnet-updated']!.did
+    for (const path of ['did:web:example.org', 'did:bsv:bad', did + '/other', did + '%2Fother', '2.0/identifiers/' + did]) {
+      expect((await fetch(base + '/' + path)).status).toBe(404)
+    }
+    const url = base + '/' + did
+    const head = await fetch(url, { method: 'HEAD', headers: { accept: 'application/did-resolution' } })
+    expect(head.status).toBe(200)
+    expect(head.headers.get('content-type')).toContain('application/did-resolution')
+    expect(await head.text()).toBe('')
+    expect((await fetch(url, { method: 'OPTIONS' })).status).toBe(204)
+    expect((await fetch(url, { method: 'POST' })).status).toBe(405)
+  })
+
   it('returns 410 deactivated for a revoked DID', async () => {
     const v = byName['mainnet-deactivated']!
     const res = await fetch(`${base}/1.0/identifiers/${v.did}`)

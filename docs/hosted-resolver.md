@@ -6,6 +6,8 @@ Use [did.bsvblockchain.com](https://did.bsvblockchain.com/) as the base URL for 
 
 ## Resolve a DID
 
+For links in applications and printed documents, the reference resolver accepts a bare DID after the host, for example [this mainnet DID](https://did.bsvblockchain.com/did:bsv:665e37443a885965495a123608fbf518832b54474974371a8904c11f8782aec2). The short link returns the same JSON and HTTP status as the versioned lookup, including when you supply `?versionId=`. Check that your deployment supports the alias before printing links. Use the versioned route below for API integrations.
+
 Try these [public mainnet examples](../vectors/README.md) in a shell with `curl`. The first DID has been updated. The second has been deactivated.
 
 ```sh

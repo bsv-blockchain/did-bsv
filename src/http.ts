@@ -10,6 +10,7 @@ const RESULT_TYPE = 'application/did-resolution'
 const JSON_CONTENT_TYPE = 'application/json'
 const HTML_CONTENT_TYPE = 'text/html; charset=utf-8'
 const IDENTIFIERS = '/1.0/identifiers/'
+const SHORT_DID = /^\/did(?::|%3[aA])bsv(?::|%3[aA])[0-9a-f]{64}$/
 
 type Reply = {
   status: number
@@ -60,6 +61,8 @@ export function createServer(backend: ChainBackend): http.Server {
       // and it must never escape this handler as an unhandled rejection.
       try {
         url = new URL(rawPath, 'http://localhost')
+        // Keep printed links stable while sharing query handling, headers and validation with the API.
+        if (SHORT_DID.test(url.pathname)) url.pathname = IDENTIFIERS + url.pathname.slice(1)
       } catch {
         url = null
       }
